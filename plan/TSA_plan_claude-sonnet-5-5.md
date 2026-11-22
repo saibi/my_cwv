@@ -40,7 +40,7 @@
 
 ## 5-1. 일반화 (다른 사이트에서도 같은 문제가 안 생기게)
 - 수정은 clien/ppomppu 전용이 아니다. 모든 사이트의 모든 요소에 같은 규칙이 주입되고, 핀치 제한 해제도 웹뷰 설정이라 모든 사이트에 적용된다 (사이트 목록/예외 없음).
-- 사이트가 하위 요소에 `text-size-adjust: none`을 거는 흔한 경우(`*`, `body`, 클래스 단위)는 다 덮는다. `!important`와 `:not(#cwv)` 겹침으로 id 수준 우선순위를 줘서, 사이트가 `body{...!important}`처럼 걸어도 이긴다.
+- 사이트가 하위 요소에 `text-size-adjust: none`을 거는 흔한 경우(`*`, `body`, 클래스 단위)는 다 덮는다. `!important`와 `:is(html,#cwv)`/`:is(*,#cwv)`로 id 수준 우선순위를 줘서, 사이트가 `body{...!important}`처럼 걸어도 이긴다.
 - 알려진 한계: 요소의 인라인 `style="...!important"`나 `!important` + id 선택자로 none을 거는 사이트는 못 덮는다. 그런 사이트가 나오면 그 사이트에 한해 MutationObserver 등으로 인라인 important를 거는 방식을 따로 계획한다 (지금은 과설계라 하지 않음).
 - 이미지 대체 텍스트(로고 등 `text-indent`/`font-size:0` 숨김 글자)도 같이 커져 큰 값(250%)에서는 헤더 레이아웃이 깨진다. 120~150%에서는 정상 (TSA-M1 스크린샷).
 
