@@ -45,6 +45,7 @@ final class SiteWebView: NSObject, WKNavigationDelegate, WKUIDelegate, UIGesture
         self.desktop = desktop
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()  // 쿠키/로그인 유지
+        config.ignoresViewportScaleLimits = true  // user-scalable=no, maximum-scale=1인 사이트도 핀치 확대 (TSA)
         // Safari처럼 보이게 한다. 기본 UA에는 Version/Safari 토큰이 없어 일부 사이트와 Cloudflare가 거부할 수 있다.
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         web = WKWebView(frame: .zero, configuration: config)
@@ -120,7 +121,7 @@ final class SiteWebView: NSObject, WKNavigationDelegate, WKUIDelegate, UIGesture
     func apply(zoom: Double) {
         guard zoom != appliedZoom else { return }
         appliedZoom = zoom
-        let js = "(function(){var s=document.documentElement.style;s.webkitTextSizeAdjust=s.textSizeAdjust='\(Int((zoom * 100).rounded()))%';})();"
+        let js = textSizeScript(percent: Int((zoom * 100).rounded()))
         let uc = web.configuration.userContentController
         uc.removeAllUserScripts()
         uc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))

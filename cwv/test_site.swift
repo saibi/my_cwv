@@ -487,6 +487,12 @@ struct TestSite {
         assert(fabMargin(joystick: 60) == 60 && fabMargin(joystick: 52) == 52)  // 거리가 길면 여백이 같이 늘고
         assert(fabMargin(joystick: 18) == 18 && fabMargin(joystick: 16) == 16 && fabMargin(joystick: 10) == 16)  // 기본 여백(16pt) 아래로는 줄지 않는다
 
+        // TSA: 글자 크기 스크립트는 모든 요소에 !important로 값을 넣고, 같은 style 요소를 재사용한다
+        let tsa = textSizeScript(percent: 130)
+        assert(tsa.contains("html:not(#cwv) *:not(#cwv){-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") == false)  // 선택자 목록 끝에 값이 붙는다
+        assert(tsa.contains("html:not(#cwv) *:not(#cwv)::after{-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") && tsa.contains("getElementById('cwv-tsa')"))
+        assert(textSizeScript(percent: 50).contains("adjust:50% !important"))
+
         // JSON 왕복
         let back = try JSONDecoder().decode([Site].self, from: JSONEncoder().encode(pages))
         assert(back == pages)
