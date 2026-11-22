@@ -1,7 +1,7 @@
 # [TSA] 구현 노트
 
 - 계획: plan/TSA_plan_claude-sonnet-5-5.md
-- 구현 커밋: (커밋 후 기재)
+- 구현 커밋: c830d3c
 
 ## 아키텍처
 - `Site.swift`: `textSizeScript(percent:)` (순수 함수). `<style id="cwv-tsa">`를 `<html>`에 만들거나 갱신하는 JS 문자열을 만든다.
