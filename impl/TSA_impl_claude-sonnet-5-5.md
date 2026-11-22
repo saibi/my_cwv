@@ -24,7 +24,7 @@
 ## 검증 결과
 - 자체 검증 `test_site: OK`, 시뮬레이터 빌드 성공.
 - 시뮬레이터 스크린샷으로 글자 크기 적용 확인 (clien, ppomppu).
-- **확인하지 못함**: 핀치 확대/축소 (시뮬레이터에서 두 손가락 제스처를 보낼 수 없었다). 실기기 확인 필요. 뽐뿌에서 핀치가 안 된 원인은 viewport가 아닐 수 있어 `ignoresViewportScaleLimits`로 해결되는지 모른다.
+- 핀치 확대/축소는 시뮬레이터에서 확인하지 못했고, 2026-11-22 실기기(iPhone 16, iPhone 13 mini)에서 사용자가 글자 크기와 함께 동작을 확인했다. 뽐뿌에서 핀치가 안 된 원인은 viewport가 아닐 수 있어 `ignoresViewportScaleLimits`로 해결되는지 모른다.
 - 시뮬레이터 UI 조작이 안 돼서 `-lastSiteID` 인자로 사이트를 바로 열었다 (UserDefaults 인자 도메인).
 
 ## 남은 한계
