@@ -1,7 +1,7 @@
 # [TSA] 구현 노트
 
 - 계획: plan/TSA_plan_claude-sonnet-5-5.md
-- 구현 커밋: c830d3c
+- 구현 커밋: c830d3c (리뷰 반영은 review/TSA_refine_claude-sonnet-5-5.md)
 
 ## 아키텍처
 - `Site.swift`: `textSizeScript(percent:)` (순수 함수). `<style id="cwv-tsa">`를 `<html>`에 만들거나 갱신하는 JS 문자열을 만든다.
@@ -9,7 +9,7 @@
 
 ## 핵심 설계 결정
 - `<html>` 인라인 스타일 대신 `!important` 스타일 요소 - 사이트 CSS(`*{...none}`, `body{...none}`)가 하위 요소에 직접 값을 줘서 상속이 끊기기 때문 (curl로 확인).
-- `html:not(#cwv) *:not(#cwv)` - 사이트가 `!important`를 써도 이기도록 id 수준 우선순위. 사이트별 대응을 만들지 않으려는 일반화.
+- `:is(html,#cwv) :is(*,#cwv)` (처음엔 `:not(#cwv)`, 리뷰 TSA-R1로 변경) - 사이트가 `!important`를 써도 이기도록 id 수준 우선순위. 사이트별 대응을 만들지 않으려는 일반화.
 - 핀치는 JS로 viewport meta를 고치지 않고 공개 API `ignoresViewportScaleLimits` 사용 (iOS 16+).
 
 ## 진행 기록
@@ -19,7 +19,7 @@
 ## 계획 대비 변경
 | 항목 | 계획 | 최종 구현 | 상황과 근본 이유 |
 | :--- | :--- | :--- | :--- |
-| 선택자 | `*,*::before,*::after` | `html:not(#cwv)`와 `*:not(#cwv)` 형태 | 사용자가 다른 사이트에서도 같은 문제가 안 생기게 해 달라고 요청. `body{...!important}` 같은 사이트 CSS도 이기도록 우선순위를 올림 |
+| 선택자 | `*,*::before,*::after` | `:is(html,#cwv)`와 `:is(*,#cwv)` 형태 (::before/::after 포함) | 사용자가 다른 사이트에서도 같은 문제가 안 생기게 해 달라고 요청. `body{...!important}` 같은 사이트 CSS도 이기도록 우선순위를 올림 |
 
 ## 검증 결과
 - 자체 검증 `test_site: OK`, 시뮬레이터 빌드 성공.

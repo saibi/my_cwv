@@ -17,7 +17,7 @@
 ## 3. 단계별 상세
 ### 1) 글자 크기: 모든 요소에 !important로 주입
 - `apply(zoom:)`의 주입 스크립트를 `<html>` 인라인 스타일 대신, `<style>` 요소 하나를 `documentElement`에 넣는 방식으로 바꾼다:
-  `html:not(#cwv),html:not(#cwv) *:not(#cwv)(,::before,::after){...N% !important}` (구현에서 `*` 선택자에 `:not(#cwv)`를 겹쳐 id 수준 우선순위를 준 형태로 바뀜. 아래 "일반화" 참고)
+  `:is(html,#cwv) :is(*,#cwv)`(와 ::before/::after) 형태 (구현에서 id 수준 우선순위를 주도록 바뀜. 아래 "일반화" 참고)
 - `atDocumentStart` 사용자 스크립트로 주입한다 (`documentElement`가 있는 시점). 값이 바뀌면 이미 있는 `<style id="cwv-tsa">`의 내용만 갱신하고 없으면 만든다 (현재 페이지에도 `evaluateJavaScript`로 즉시 적용, 기존 구조 유지).
 - 요소마다 같은 N%가 붙으므로 중첩 곱셈은 없다 (text-size-adjust는 상속 값이 아니라 요소 자신의 값이 쓰임). **이 전제는 TSA-M1에서 확인한다.** 곱해져서 너무 커지면 `html`과 `body`에만 `!important`를 거는 대안으로 바꾼다.
 

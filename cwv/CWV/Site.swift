@@ -30,10 +30,10 @@ struct Site: Codable, Identifiable, Equatable {
 /// 데스크톱 사이트용 User-Agent. 모바일이면 nil (웹뷰 설정의 기본 Safari 모바일 UA를 쓴다).
 /// 글자 크기 주입 스크립트. 사이트 CSS가 하위 요소(`*`, body)에 text-size-adjust: none을 직접 걸면
 /// <html>에만 건 값은 상속이 끊겨 안 먹으므로, 모든 요소에 !important로 건다 (TSA).
-/// `:not(#cwv)`를 겹쳐 id 수준의 우선순위를 줘서, 사이트가 body 등에 !important로 none을 걸어도 이긴다 (사이트마다 따로 대응하지 않기 위해).
+/// `:is(*,#cwv)`로 id 수준의 우선순위(모든 요소에 일치, id가 cwv인 요소도 제외하지 않음)를 줘서, 사이트가 body 등에 !important로 none을 걸어도 이긴다 (사이트마다 따로 대응하지 않기 위해).
 func textSizeScript(percent: Int) -> String {
     "(function(){var d=document.documentElement;if(!d)return;var s=document.getElementById('cwv-tsa');if(!s){s=document.createElement('style');s.id='cwv-tsa';d.appendChild(s);}"
-    + "s.textContent='html:not(#cwv),html:not(#cwv) *:not(#cwv),html:not(#cwv) *:not(#cwv)::before,html:not(#cwv) *:not(#cwv)::after{-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}';})();"
+    + "s.textContent=':is(html,#cwv),:is(html,#cwv) :is(*,#cwv),:is(html,#cwv) :is(*,#cwv)::before,:is(html,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}';})();"
 }
 
 func customUserAgent(desktop: Bool) -> String? {

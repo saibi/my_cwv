@@ -489,8 +489,8 @@ struct TestSite {
 
         // TSA: 글자 크기 스크립트는 모든 요소에 !important로 값을 넣고, 같은 style 요소를 재사용한다
         let tsa = textSizeScript(percent: 130)
-        assert(tsa.contains("html:not(#cwv) *:not(#cwv){-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") == false)  // 선택자 목록 끝에 값이 붙는다
-        assert(tsa.contains("html:not(#cwv) *:not(#cwv)::after{-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") && tsa.contains("getElementById('cwv-tsa')"))
+        assert(!tsa.contains(":not(#cwv)"))  // id가 cwv인 요소를 빼면 안 된다 (TSA-R1)
+        assert(tsa.contains(":is(html,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") && tsa.contains("getElementById('cwv-tsa')"))
         assert(textSizeScript(percent: 50).contains("adjust:50% !important"))
 
         // JSON 왕복
