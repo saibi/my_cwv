@@ -39,10 +39,7 @@ private struct RootView: View {
     private var stackView: some View {
         Group {
             if let site = currentSite {
-                BrowserView(site: site, onClose: {
-                    withAnimation(.easeInOut(duration: 0.25)) { currentID = nil }
-                    store.lastSiteID = nil
-                })
+                BrowserView(site: site, onClose: returnToList)
                 .transition(.move(edge: .trailing))
             } else {
                 SiteListView(onOpen: open).transition(.move(edge: .leading))
@@ -75,7 +72,7 @@ private struct RootView: View {
 
     @ViewBuilder private var detail: some View {
         if let site = currentSite {
-            BrowserView(site: site, closeTitle: hidden ? "목록 보이기" : "목록 숨기기", onClose: toggleHidden,
+            BrowserView(site: site, closeTitle: hidden ? "목록 보이기" : "목록 숨기기", onClose: toggleHidden, onListTap: returnToList,
                         onSwipe: { if hidden && side == .leading { toggleHidden() } }, paneSwipe: true)  // 목록이 보이는데 스와이프로 닫히면 실수 동작이다
                 // 사이트가 바뀌거나 캐시의 웹뷰가 교체되면(주소 편집, 목록 초기화/복원) 웹뷰 보유자(Coordinator)도 새로 만든다.
                 .id(ObjectIdentifier(WebCache.view(for: site)))
@@ -110,6 +107,14 @@ private struct RootView: View {
     }
 
     private func toggleHidden() { withAnimation(.easeInOut(duration: 0.25)) { hidden.toggle() } }
+
+    private func returnToList() {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if split { hidden = false }
+            currentID = nil
+        }
+        store.lastSiteID = nil
+    }
 
     private func open(_ site: Site) {
         withAnimation(.easeInOut(duration: 0.25)) { currentID = site.id }

@@ -5,11 +5,18 @@ private struct ExternalLink: Identifiable {
     var id: URL { url }
 }
 
+private struct FabPress {
+    let start = ContinuousClock.now
+    var maxDisplacement: CGFloat = 0
+    var openedMenu = false
+}
+
 struct BrowserView: View {
     @EnvironmentObject var store: SiteStore
     let site: Site
     var closeTitle = "목록으로"  // 분할 화면에서는 "목록 숨기기"/"목록 보이기"
     let onClose: () -> Void
+    var onListTap: (() -> Void)?  // 분할 화면에서는 목록을 보이고 사이트 선택도 해제
     var onSwipe: (() -> Void)?  // 첫 페이지 가장자리 스와이프 (없으면 onClose)
     var paneSwipe = false  // 분할 화면: 웹 영역 가장자리 스와이프로 뒤로/앞으로 (SWB)
     @State private var external: ExternalLink?
@@ -19,11 +26,12 @@ struct BrowserView: View {
     // 끄는 중의 이동량. @GestureState라 정상 종료뿐 아니라 시스템이 제스처를 취소해도 자동으로 0으로 돌아온다 (JOY-R2).
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drag = CGSize.zero
     @GestureState private var active = false  // 터치 중 (끝나거나 취소되면 false)
-    @State private var maxDisp: CGFloat = 0  // 이번 터치에서 움직인 최대 거리 (탭/끌기 구분)
+    @State private var press: FabPress?
+    @State private var menuTask: Task<Void, Never>?
     @State private var showMenu = false
     @State private var toast: String?  // 놓은 뒤 결과 (1.2초)
     @State private var toastTask: DispatchWorkItem?
-    private let fab: CGFloat = 44
+    private let fab: CGFloat = 64
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     /// 조이스틱 최소 이동(기본 약 0.3cm)과 모서리 이동 기준(그 5배). 옵션의 감도가 바뀌면 바로 반영된다.
@@ -33,7 +41,7 @@ struct BrowserView: View {
 
     var body: some View {
         GeometryReader { g in
-            let live = effective(drag, in: g.size)  // 지금 놓으면 일어날 동작
+            let live = press?.openedMenu == true ? .none : effective(drag, in: g.size)
             ZStack(alignment: alignment) {
                 WebView(site: site, onExternal: { external = ExternalLink(url: $0) }, onBack: onSwipe ?? onClose,
                         onTitle: { store.setPageTitle(site.id, $0) }, paneSwipe: paneSwipe)
@@ -41,44 +49,73 @@ struct BrowserView: View {
                     Circle().strokeBorder(Color.accentColor, lineWidth: 2).frame(width: fab, height: fab)
                         .position(center(target(drag, in: g.size), in: g.size)).allowsHitTesting(false)
                 }
-                fab_.padding(margin).offset(maxDisp >= CGFloat(fabTapSlop) ? drag : .zero)
-                    // 시스템 Menu는 손가락을 뗄 때 스스로 "탭"으로 판단해 끌었다 놓아도 메뉴가 열렸다. 그래서 Menu를 쓰지 않고
-                    // 이 제스처 하나가 탭(메뉴 열기)과 끌기(조이스틱)를 모두 판단한다.
-                    .gesture(DragGesture(minimumDistance: 0)
+                fabButton
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("browser"))
                         .updating($drag) { v, state, _ in state = v.translation }
                         .updating($active) { _, state, _ in state = true }
-                        .onChanged { v in
-                            maxDisp = max(maxDisp, hypot(v.translation.width, v.translation.height))
-                            // 새 조작이 시작되면 이전 결과 말풍선은 지운다 (JOY-R4)
-                            if !fabIsTap(maxDisplacement: maxDisp), toast != nil { toastTask?.cancel(); toast = nil }
-                        }
-                        .onEnded { v in
-                            // 움직인 적이 없으면 탭: 메뉴를 연다. 한 번이라도 움직였으면(원래 자리로 돌아와도) 메뉴는 열지 않는다.
-                            let tap = fabIsTap(maxDisplacement: maxDisp)
-                            maxDisp = 0
-                            if tap { showMenu = true; return }
-                            // 손을 뗀 위치(실제 이동량)로만 판정한다. 튕기는 속도는 쓰지 않는다.
-                            let a = effective(v.translation, in: g.size)
-                            let t = target(v.translation, in: g.size)
-                            switch a {
-                            case .back: navigate(forward: false)
-                            case .forward: navigate(forward: true)
-                            case .zoomIn: zoom(0.1)
-                            case .zoomOut: zoom(-0.1)
-                            case .move:
-                                if t != corner { show("버튼 위치: \(t.title)") }
-                                withAnimation { corner = t }
-                            case .none: break  // 돌아온 경우 포함: 아무 일도 없고 메뉴도 열리지 않는다
-                            }
-                        })
+                        .onChanged { updatePress($0.translation) }
+                        .onEnded { endPress($0.translation, in: g.size) })
+                    .padding(margin)
+                    .offset(press?.openedMenu == false && (press?.maxDisplacement ?? 0) >= fabTapSlop ? drag : .zero)
             }
+            .coordinateSpace(name: "browser")
             // 말풍선은 손가락/버튼에 가리지 않게 웹 영역의 가로 중앙, 버튼의 반대쪽(위/아래) 끝에 둔다 (화면 밖으로 나가지 않음, JOY-R3).
             .overlay(alignment: buttonInLowerHalf(in: g.size) ? .top : .bottom) { bubble(live).padding(.vertical, 24) }
             .onChange(of: live) { _, new in if new != .none { UISelectionFeedbackGenerator().selectionChanged() } }
             // 시스템이 제스처를 취소(전화 수신 등)하면 onEnded가 불리지 않으므로 터치가 끝난 뒤 움직임 기록을 지운다.
-            .onChange(of: active) { _, now in if !now { DispatchQueue.main.async { maxDisp = 0 } } }
+            .onChange(of: active) { _, now in if !now { resetPress() } }
         }
+        .onDisappear(perform: resetPress)
         .sheet(item: $external) { SafariView(url: $0.url).ignoresSafeArea() }
+    }
+
+    private func updatePress(_ translation: CGSize) {
+        if press == nil {
+            let newPress = FabPress()
+            press = newPress
+            toastTask?.cancel()
+            toast = nil
+            menuTask = Task { @MainActor in
+                try? await Task.sleep(until: newPress.start + fabMenuDelay, clock: .continuous)
+                guard !Task.isCancelled, active, press?.start == newPress.start,
+                      let distance = press?.maxDisplacement, fabIsTap(maxDisplacement: distance) else { return }
+                press?.openedMenu = true
+                showMenu = true
+            }
+        }
+        guard press?.openedMenu == false, let distance = press?.maxDisplacement else { return }
+        let maximum = max(distance, hypot(translation.width, translation.height))
+        press?.maxDisplacement = maximum
+        if !fabIsTap(maxDisplacement: maximum) { menuTask?.cancel() }
+    }
+
+    private func endPress(_ translation: CGSize, in size: CGSize) {
+        let completed = press
+        resetPress()
+        guard let completed, !completed.openedMenu else { return }
+        let maximum = max(completed.maxDisplacement, hypot(translation.width, translation.height))
+        switch fabRelease(maxDisplacement: maximum, heldFor: completed.start.duration(to: .now)) {
+        case .list: (onListTap ?? onClose)()
+        case .menu: showMenu = true
+        case .drag:
+            switch effective(translation, in: size) {
+            case .back: navigate(forward: false)
+            case .forward: navigate(forward: true)
+            case .zoomIn: zoom(0.1)
+            case .zoomOut: zoom(-0.1)
+            case .move:
+                let destination = target(translation, in: size)
+                show("버튼 위치: \(destination.title)")
+                withAnimation { corner = destination }
+            case .none: break
+            }
+        }
+    }
+
+    private func resetPress() {
+        menuTask?.cancel()
+        menuTask = nil
+        press = nil
     }
 
     /// 지금 버튼(끄는 중이면 손가락 위치)이 웹 영역의 아래쪽 절반에 있는지.
@@ -164,22 +201,36 @@ struct BrowserView: View {
         return CGPoint(x: leading ? o : size.width - o, y: top ? o : size.height - o)
     }
 
-    /// 플로팅 버튼 본체. 탭하면 메뉴(popover), 끌면 조이스틱 (제스처는 body에서 붙인다).
-    private var fab_: some View {
-        AppGlyph()
-            .foregroundStyle(.primary)
-            .padding(10)
-            .frame(width: fab, height: fab)
-            .background(.ultraThinMaterial, in: Circle())
-            .opacity(0.85)
-            .popover(isPresented: $showMenu) { menuContent.presentationCompactAdaptation(.popover) }
-            .accessibilityElement()
-            .accessibilityLabel("글자 크기 및 목록 메뉴")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { showMenu = true }
+    private var fabButton: some View {
+        ZStack {
+            VStack(spacing: 1) {
+                Text("A+")
+                AppGlyph().frame(width: 24, height: 24)
+                Text("A-")
+            }
+            HStack {
+                Image(systemName: "chevron.left")
+                Spacer()
+                Image(systemName: "chevron.right")
+            }
+            .padding(.horizontal, 8)
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.primary)
+        .frame(width: fab, height: fab)
+        .background(.ultraThinMaterial, in: Circle())
+        .contentShape(Circle())
+        .opacity(0.85)
+        .popover(isPresented: $showMenu) { menuContent.presentationCompactAdaptation(.popover) }
+        .accessibilityElement()
+        .accessibilityLabel("목록으로")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { (onListTap ?? onClose)() }
+        .accessibilityAction(named: Text("플로팅 메뉴 열기")) { showMenu = true }
     }
 
-    /// 탭하면 뜨는 메뉴. 시스템 Menu 대신 직접 그린다 (끌기와 구분하려고, 항목은 이전과 같다).
+    /// 길게 누르면 뜨는 메뉴.
     private var menuContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             menuItem("A+  크게") { store.setZoom(site.id, site.zoom + 0.1) }

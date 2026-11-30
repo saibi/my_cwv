@@ -412,6 +412,15 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
+let fabMenuDelay = Duration.milliseconds(500)
+
+enum FabRelease { case list, menu, drag }
+
+func fabRelease(maxDisplacement: Double, heldFor: Duration) -> FabRelease {
+    guard fabIsTap(maxDisplacement: maxDisplacement) else { return .drag }
+    return heldFor >= fabMenuDelay ? .menu : .list
+}
+
 // MARK: - 조이스틱 감도 (SNS)
 
 /// 옵션의 "조이스틱 감도": 조이스틱이 동작하는 최소 이동 거리(cm). 기기별 UserDefaults에 저장하고 CSV 백업에는 넣지 않는다.

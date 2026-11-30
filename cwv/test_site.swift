@@ -454,6 +454,12 @@ struct TestSite {
         assert(fabMoveDistance(isPad: true) == 78 && fabMoveDistance(isPad: false) == 90)  // 약 1.5cm
         assert(fabMoveDistance(isPad: false) > joystickDistance(isPad: false) * 3 && fabMoveDistance(isPad: true) > joystickDistance(isPad: true) * 3)  // 조이스틱 구간이 충분히 남는다
         assert(fabIsTap(maxDisplacement: 0) && fabIsTap(maxDisplacement: 7.9) && !fabIsTap(maxDisplacement: 8) && !fabIsTap(maxDisplacement: 200))  // 탭/끌기 구분 (끌었다 돌아온 경우는 최대 거리로 판단)
+        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(499)) == .list)
+        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(500)) == .menu)
+        assert(fabRelease(maxDisplacement: 0, heldFor: .milliseconds(501)) == .menu)
+        assert(fabRelease(maxDisplacement: 8, heldFor: .milliseconds(200)) == .drag)
+        // 8pt 이상 끌었다가 원점에 놓으면 목록과 메뉴를 건너뛰고 조이스틱 동작도 없다.
+        assert(fabRelease(maxDisplacement: 8, heldFor: .seconds(1)) == .drag && fa(0, 0) == .none)
         // SNS: 조이스틱 감도 (cm 설정). 기본 0.3cm에서는 이전 상수와 같아야 한다
         assert(clampJoystickCm(0.3) == 0.3 && clampJoystickCm(.nan) == 0.3 && clampJoystickCm(.infinity) == 0.3 && clampJoystickCm(-.infinity) == 0.3)
         assert(clampJoystickCm(-5) == 0.2 && clampJoystickCm(0.1) == 0.2 && clampJoystickCm(9) == 1.0 && clampJoystickCm(1.0) == 1.0 && clampJoystickCm(0.2) == 0.2)
@@ -475,14 +481,10 @@ struct TestSite {
                 let perCm = isPad ? 52.0 : 60.0
                 assert(j == (Double(i) * perCm / 20).rounded() && mv == (Double(i) * 5 * perCm / 20).rounded())
                 let m = fabMargin(joystick: j)
-                assert(m >= j && m >= 16)  // 버튼 안 어디를 잡아도 끝까지 거리 >= 조이스틱 거리가 범위 전체에서 유지 (SNS-R1)
+                // 여백은 버튼의 중심이 아닌 테두리에서 잰다. 지름과 무관하게 끝까지 조이스틱 거리가 남는다.
+                assert(m >= j && m >= 16)
                 prev = j
             }
-        }
-        // JOY-R1, SNS-R1: 버튼 안 어디(중심에서 반지름 22pt 이내)를 잡고 시작해도 끝까지 거리가 조이스틱 거리 이상 남아야 끝쪽 방향 동작이 가능하다
-        for isPad in [false, true] {
-            let j = joystickDistance(isPad: isPad), m = fabMargin(joystick: j)
-            assert(m + 44 / 2 - 44 / 2 >= j && m >= 16)  // 중심까지 거리(m + 22) - 반지름(22) >= 조이스틱 거리, 기본 여백(16pt) 이상
         }
         assert(fabMargin(joystick: 60) == 60 && fabMargin(joystick: 52) == 52)  // 거리가 길면 여백이 같이 늘고
         assert(fabMargin(joystick: 18) == 18 && fabMargin(joystick: 16) == 16 && fabMargin(joystick: 10) == 16)  // 기본 여백(16pt) 아래로는 줄지 않는다
