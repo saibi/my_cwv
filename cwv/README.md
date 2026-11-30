@@ -28,6 +28,7 @@ cp cwv/default_page.csv.example cwv/CWV/default_page.csv   # 견본을 복사해
 
 ## 개발
 - 앱 아이콘 재생성: `mkdir -p build && swiftc -parse-as-library cwv/make_icon.swift -o build/make_icon && build/make_icon cwv/CWV/Assets.xcassets/AppIcon.appiconset/icon.png`
+- 앱 아이콘 검증은 `sh cwv/test_icon.sh`로 실행합니다. 에셋과 재생성 PNG의 크기, RGB 및 알파 채널을 검사하고 같은 환경에서 반복 생성 결과를 비교합니다.
 - 버전: `cwv/Version.xcconfig`의 `MARKETING_VERSION` 한 줄만 고친다 (올리는 규칙은 `AGENTS.md` "버전 관리"). 목록 화면 제목 옆의 `v0.1.0`을 탭하면 빌드 시각이 보인다 (빌드 때마다 `BuildTime.txt`로 갱신).
 - 자체 검증: `swiftc -parse-as-library cwv/CWV/Site.swift cwv/CWV/SiteStore.swift cwv/test_site.swift -o build/test_site && build/test_site`
 - 실기기 확인: Xcode에서 `cwv/CWV.xcodeproj`를 열고 Signing에 본인 Apple ID 팀을 지정한 뒤 Run.
