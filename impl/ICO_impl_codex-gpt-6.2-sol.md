@@ -1,7 +1,7 @@
 # [ICO] 구현 노트
 
 - 계획: plan/ICO_plan_codex-gpt-6.2-sol.md
-- 구현 커밋: 커밋 후 기록 (리뷰 반영 커밋은 review/ICO_refine_*.md)
+- 구현 커밋: ce52a59 (리뷰 반영 커밋은 review/ICO_refine_*.md)
 - 교차리뷰: 선택안 적용 커밋에서 Claude로 진행
 
 ## 아키텍처
