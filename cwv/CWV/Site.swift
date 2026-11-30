@@ -412,7 +412,7 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
-let fabMenuDelay = Duration.milliseconds(500)
+let fabMenuDelay = Duration.milliseconds(300)
 
 enum FabRelease { case list, menu, drag }
 

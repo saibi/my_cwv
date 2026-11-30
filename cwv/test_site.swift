@@ -454,9 +454,9 @@ struct TestSite {
         assert(fabMoveDistance(isPad: true) == 78 && fabMoveDistance(isPad: false) == 90)  // 약 1.5cm
         assert(fabMoveDistance(isPad: false) > joystickDistance(isPad: false) * 3 && fabMoveDistance(isPad: true) > joystickDistance(isPad: true) * 3)  // 조이스틱 구간이 충분히 남는다
         assert(fabIsTap(maxDisplacement: 0) && fabIsTap(maxDisplacement: 7.9) && !fabIsTap(maxDisplacement: 8) && !fabIsTap(maxDisplacement: 200))  // 탭/끌기 구분 (끌었다 돌아온 경우는 최대 거리로 판단)
-        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(499)) == .list)
-        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(500)) == .menu)
-        assert(fabRelease(maxDisplacement: 0, heldFor: .milliseconds(501)) == .menu)
+        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(299)) == .list)
+        assert(fabRelease(maxDisplacement: 7.9, heldFor: .milliseconds(300)) == .menu)
+        assert(fabRelease(maxDisplacement: 0, heldFor: .milliseconds(301)) == .menu)
         assert(fabRelease(maxDisplacement: 8, heldFor: .milliseconds(200)) == .drag)
         // 8pt 이상 끌었다가 원점에 놓으면 목록과 메뉴를 건너뛰고 조이스틱 동작도 없다.
         assert(fabRelease(maxDisplacement: 8, heldFor: .seconds(1)) == .drag && fa(0, 0) == .none)
