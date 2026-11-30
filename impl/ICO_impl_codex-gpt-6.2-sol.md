@@ -33,8 +33,8 @@
 - `test_site: OK`와 Xcode 시뮬레이터 빌드를 확인했다. v0.6.0 앱을 설치해 `applied-home.png`에서 후보 E와 최종 아이콘을 나란히 확인했다.
 - iPhone 15 Pro 시뮬레이터에서 웹 화면의 64pt 플로팅 버튼과 기존 말풍선 글리프를 확인했다. 0.4초 누름으로 메뉴가 열리고 탭으로 목록에 복귀하는 XCTest도 통과했다.
 - 사용자 요청에 따라 iPad Pro 11, iPhone 16, iPhone 13 mini, iPhone 12 mini에 0.6.0을 설치했고 기기별 앱 목록에서 확인했다.
+- Air 2(iPadOS 15.8.8)에는 `build/CWV.ipa`를 iloader로 USB 설치하고 앱 목록에서 0.6.0을 확인했다.
 
 ## 남은 한계
 
 - 실기기 홈 화면에서 아이콘을 확인하는 검증은 남아 있다.
-- Air 2용 0.6.0 IPA는 `build/CWV.ipa`로 만들었다. iloader 파일 선택에서 설치를 완료하지 못했고 Air 2 앱 목록의 버전은 0.5.0이다.
