@@ -62,8 +62,13 @@ struct BrowserView: View {
             // 말풍선은 손가락/버튼에 가리지 않게 웹 영역의 가로 중앙, 버튼의 반대쪽(위/아래) 끝에 둔다 (화면 밖으로 나가지 않음, JOY-R3).
             .overlay(alignment: buttonInLowerHalf(in: g.size) ? .top : .bottom) { bubble(live).padding(.vertical, 24) }
             .onChange(of: live) { _, new in if new != .none { UISelectionFeedbackGenerator().selectionChanged() } }
-            // 시스템이 제스처를 취소(전화 수신 등)하면 onEnded가 불리지 않으므로 터치가 끝난 뒤 움직임 기록을 지운다.
-            .onChange(of: active) { _, now in if !now { resetPress() } }
+            .onChange(of: active) { _, now in
+                guard !now, let start = press?.start else { return }
+                // 정상 종료는 onEnded에서 처리할 시간을 주고, 취소된 터치만 정리한다.
+                DispatchQueue.main.async {
+                    if !active, press?.start == start { resetPress() }
+                }
+            }
         }
         .onDisappear(perform: resetPress)
         .sheet(item: $external) { SafariView(url: $0.url).ignoresSafeArea() }
@@ -219,9 +224,8 @@ struct BrowserView: View {
         .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(.primary)
         .frame(width: fab, height: fab)
-        .background(.ultraThinMaterial, in: Circle())
+        .background(.regularMaterial, in: Circle())
         .contentShape(Circle())
-        .opacity(0.85)
         .popover(isPresented: $showMenu) { menuContent.presentationCompactAdaptation(.popover) }
         .accessibilityElement()
         .accessibilityLabel("목록으로")
