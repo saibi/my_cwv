@@ -6,7 +6,7 @@ private struct ExternalLink: Identifiable {
 }
 
 private struct FabPress {
-    let start = ContinuousClock.now
+    let start = DispatchTime.now().uptimeNanoseconds
     var maxDisplacement: CGFloat = 0
     var openedMenu = false
 }
@@ -27,7 +27,7 @@ struct BrowserView: View {
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drag = CGSize.zero
     @GestureState private var active = false  // 터치 중 (끝나거나 취소되면 false)
     @State private var press: FabPress?
-    @State private var menuTask: Task<Void, Never>?
+    @State private var menuWork: DispatchWorkItem?
     @State private var showMenu = false
     @State private var toast: String?  // 놓은 뒤 결과 (1.2초)
     @State private var toastTask: DispatchWorkItem?
@@ -61,8 +61,8 @@ struct BrowserView: View {
             .coordinateSpace(name: "browser")
             // 말풍선은 손가락/버튼에 가리지 않게 웹 영역의 가로 중앙, 버튼의 반대쪽(위/아래) 끝에 둔다 (화면 밖으로 나가지 않음, JOY-R3).
             .overlay(alignment: buttonInLowerHalf(in: g.size) ? .top : .bottom) { bubble(live).padding(.vertical, 24) }
-            .onChange(of: live) { _, new in if new != .none { UISelectionFeedbackGenerator().selectionChanged() } }
-            .onChange(of: active) { _, now in
+            .onChange(of: live) { new in if new != .none { UISelectionFeedbackGenerator().selectionChanged() } }
+            .onChange(of: active) { now in
                 guard !now, let start = press?.start else { return }
                 // 정상 종료는 onEnded에서 처리할 시간을 주고, 취소된 터치만 정리한다.
                 DispatchQueue.main.async {
@@ -80,18 +80,20 @@ struct BrowserView: View {
             press = newPress
             toastTask?.cancel()
             toast = nil
-            menuTask = Task { @MainActor in
-                try? await Task.sleep(until: newPress.start + fabMenuDelay, clock: .continuous)
-                guard !Task.isCancelled, active, press?.start == newPress.start,
+            let work = DispatchWorkItem {
+                guard active, press?.start == newPress.start,
                       let distance = press?.maxDisplacement, fabIsTap(maxDisplacement: distance) else { return }
                 press?.openedMenu = true
                 showMenu = true
             }
+            menuWork = work
+            let deadline = DispatchTime(uptimeNanoseconds: newPress.start + fabMenuDelayNanoseconds)
+            DispatchQueue.main.asyncAfter(deadline: deadline, execute: work)
         }
         guard press?.openedMenu == false, let distance = press?.maxDisplacement else { return }
         let maximum = max(distance, hypot(translation.width, translation.height))
         press?.maxDisplacement = maximum
-        if !fabIsTap(maxDisplacement: maximum) { menuTask?.cancel() }
+        if !fabIsTap(maxDisplacement: maximum) { menuWork?.cancel() }
     }
 
     private func endPress(_ translation: CGSize, in size: CGSize) {
@@ -99,7 +101,8 @@ struct BrowserView: View {
         resetPress()
         guard let completed, !completed.openedMenu else { return }
         let maximum = max(completed.maxDisplacement, hypot(translation.width, translation.height))
-        switch fabRelease(maxDisplacement: maximum, heldFor: completed.start.duration(to: .now)) {
+        let elapsed = DispatchTime.now().uptimeNanoseconds - completed.start
+        switch fabRelease(maxDisplacement: maximum, heldForNanoseconds: elapsed) {
         case .list: (onListTap ?? onClose)()
         case .menu: showMenu = true
         case .drag:
@@ -118,8 +121,8 @@ struct BrowserView: View {
     }
 
     private func resetPress() {
-        menuTask?.cancel()
-        menuTask = nil
+        menuWork?.cancel()
+        menuWork = nil
         press = nil
     }
 
@@ -226,7 +229,13 @@ struct BrowserView: View {
         .frame(width: fab, height: fab)
         .background(.regularMaterial, in: Circle())
         .contentShape(Circle())
-        .popover(isPresented: $showMenu) { menuContent.presentationCompactAdaptation(.popover) }
+        .popover(isPresented: $showMenu) {
+            if #available(iOS 16.4, *) {
+                menuContent.presentationCompactAdaptation(.popover)
+            } else {
+                menuContent
+            }
+        }
         .accessibilityElement()
         .accessibilityLabel("목록으로")
         .accessibilityAddTraits(.isButton)

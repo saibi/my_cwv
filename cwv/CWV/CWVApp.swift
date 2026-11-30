@@ -63,7 +63,7 @@ private struct RootView: View {
                     }
                 }
             }
-            .onChange(of: dragging) { _, now in
+            .onChange(of: dragging) { now in
                 if !now { if let d = dragWidth { width = d }; dragWidth = nil; dragStart = nil }  // 끝났거나 취소됐을 때 마지막 너비를 저장
             }
         }

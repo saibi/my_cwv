@@ -38,7 +38,7 @@ struct SiteListView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigation {
             List {
               // 제목 줄을 직접 그려 오른쪽에 버전을 붙인다 (시스템 큰 제목 옆에는 다른 뷰를 놓을 수 없다, VER-Q1).
               Section {
@@ -46,8 +46,8 @@ struct SiteListView: View {
                     SiteRow(site: site, onOpen: onOpen, onEdit: { editing = EditTarget(existing: site) })
                         .listRowBackground(site.id == selectedID ? Color.accentColor.opacity(0.18) : nil)
                         .contextMenu {
-                            Button("편집", systemImage: "pencil") { editing = EditTarget(existing: site) }
-                            Button("삭제", systemImage: "trash", role: .destructive) { delete(site) }
+                            Button { editing = EditTarget(existing: site) } label: { Label("편집", systemImage: "pencil") }
+                            Button(role: .destructive) { delete(site) } label: { Label("삭제", systemImage: "trash") }
                         }
                         .swipeActions(edge: .trailing) {
                             Button("삭제", role: .destructive) { delete(site) }
@@ -64,11 +64,11 @@ struct SiteListView: View {
             .overlay { if store.sites.isEmpty { Text("오른쪽 위 +로 추가하거나 ... 메뉴에서 기본값으로 초기화하세요").foregroundStyle(.secondary).padding() } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if let onHide { Button(action: onHide) { Image(systemName: side == .leading ? "sidebar.left" : "sidebar.right") }.accessibilityLabel("목록 숨기기") }
                     Menu {
-                        Button("옵션", systemImage: "gearshape") { showSettings = true }
+                        Button { showSettings = true } label: { Label("옵션", systemImage: "gearshape") }
                         Divider()
                         Button("CSV로 백업 (파일 앱에 저장)") { startExport() }
                         Button("CSV에서 복원 (파일 앱에서 선택)") { importing = true }
@@ -186,10 +186,14 @@ private struct VersionLabel: View {
                 Button { showBuild = true } label: { label }
                     .buttonStyle(.plain)
                     .popover(isPresented: $showBuild) {
-                        Text("빌드 \(built)").font(.system(size: 10, weight: .medium)).foregroundStyle(.white).padding(8)
-                            .presentationCompactAdaptation(.popover)
-                            .background(buildBadgeColor)
-                            .presentationBackground(buildBadgeColor)  // 눌러야 보이는 요소라 배경과 확실히 구분되는 색 (SWB-Q1)
+                        let content = Text("빌드 \(built)").font(.system(size: 10, weight: .medium)).foregroundStyle(.white).padding(8)
+                        if #available(iOS 16.4, *) {
+                            content.presentationCompactAdaptation(.popover)
+                                .background(buildBadgeColor)
+                                .presentationBackground(buildBadgeColor)
+                        } else {
+                            content.background(buildBadgeColor)
+                        }
                     }
             } else { label }
         }
@@ -226,7 +230,7 @@ struct SiteEditView: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
+        CompatNavigation {
             Form {
                 TextField("이름 (비우면 페이지 제목)", text: $name)
                 TextField("주소 (예: damoang.net/empathy)", text: $urlText)

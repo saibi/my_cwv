@@ -32,7 +32,17 @@ cp cwv/default_page.csv.example cwv/CWV/default_page.csv   # 견본을 복사해
 - 자체 검증: `swiftc -parse-as-library cwv/CWV/Site.swift cwv/CWV/SiteStore.swift cwv/test_site.swift -o build/test_site && build/test_site`
 - 실기기 확인: Xcode에서 `cwv/CWV.xcodeproj`를 열고 Signing에 본인 Apple ID 팀을 지정한 뒤 Run.
 
-## 7일마다 재설치
+## iPadOS 15 USB 설치
+
+Xcode 27.2에서 iOS/iPadOS 15.0용 빌드를 만들 수 있습니다. iPadOS 15 실기기에는 iloader로 USB 설치합니다. [Apple Xcode 지원 범위](https://developer.apple.com/xcode/system-requirements/)
+
+1. 저장소 루트에서 `sh cwv/make_ipa.sh`로 `build/CWV.ipa`를 만듭니다. `unzip -p build/CWV.ipa Payload/CWV.app/Info.plist | plutil -extract MinimumOSVersion raw -o - -`의 출력은 `15.0`입니다.
+2. iPad를 Mac과 USB로 연결하고 잠금을 풉니다. iloader에서 해당 기기를 선택하고 `Import IPA`로 `build/CWV.ipa`를 고릅니다. 인증이나 개발자 신뢰 요청이 나오면 iloader 또는 iPad 화면에서 승인합니다.
+3. `idevice_id -l`과 `ideviceinfo -u <UDID> -k DeviceName`으로 USB 기기를 식별한 뒤 `ideviceinstaller -u <UDID> list --user`에서 `local.saibi.cwv`로 시작하는 앱과 버전을 확인합니다.
+
+iPad Air 2(iPadOS 15.8.8)에 iloader 2.4.3으로 v0.5.0을 설치했습니다. iloader 서명으로 번들 ID에 팀별 접미사가 붙을 수 있습니다. 재설치 시 같은 서명 계정 및 앱 ID를 사용합니다. 무료 계정의 서명이 만료되면 같은 USB 설치 절차를 반복합니다.
+
+## 7일마다 재설치 (Xcode 실기기 지원 범위)
 (iPad도 같은 방법입니다: `sh cwv/reinstall.sh <iPad의 UDID>`. 처음이면 iPad의 설정 > 개인정보 보호 및 보안 > 개발자 모드를 켜야 합니다.)
 무료 Apple ID로 설치한 앱은 7일 뒤에 만료됩니다. 만료 전에 아이폰을 USB로 연결하고 잠금을 푼 뒤 실행합니다.
 ```

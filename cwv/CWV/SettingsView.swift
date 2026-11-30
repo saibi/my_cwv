@@ -13,7 +13,7 @@ struct SettingsView: View {
     @AppStorage(joystickCmKey) private var joystickCm = defaultJoystickCm
 
     var body: some View {
-        NavigationStack {
+        CompatNavigation {
             Form {
                 Section(footer: Text("새로 추가하는 사이트와, 확대%가 없는 CSV 줄에 적용됩니다. 이미 있는 사이트는 바뀌지 않습니다.")) {
                     zoomStepper("기본 확대", $store.defaultZoom)

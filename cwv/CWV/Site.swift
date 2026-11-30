@@ -412,13 +412,13 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
-let fabMenuDelay = Duration.milliseconds(300)
+let fabMenuDelayNanoseconds: UInt64 = 300_000_000
 
 enum FabRelease { case list, menu, drag }
 
-func fabRelease(maxDisplacement: Double, heldFor: Duration) -> FabRelease {
+func fabRelease(maxDisplacement: Double, heldForNanoseconds: UInt64) -> FabRelease {
     guard fabIsTap(maxDisplacement: maxDisplacement) else { return .drag }
-    return heldFor >= fabMenuDelay ? .menu : .list
+    return heldForNanoseconds >= fabMenuDelayNanoseconds ? .menu : .list
 }
 
 // MARK: - 조이스틱 감도 (SNS)
