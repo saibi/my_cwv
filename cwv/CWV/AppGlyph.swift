@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 앱 아이콘과 플로팅 버튼이 함께 쓰는 글리프: 말풍선(커뮤니티) 안의 글자 줄(읽기/글자 크기).
-/// 줄은 뚫려 있어 배경이 비친다. 아이콘 PNG는 make_icon.swift가 이 뷰로 만든다.
+/// 플로팅 버튼의 말풍선 글리프. 글자 줄 사이로 버튼 배경이 비친다.
 struct AppGlyph: View {
     var body: some View {
         GeometryReader { g in
