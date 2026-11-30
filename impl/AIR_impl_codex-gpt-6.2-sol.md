@@ -1,7 +1,7 @@
 # [AIR] 구현 노트
 
 - 계획: plan/AIR_plan_codex-gpt-6.2-sol.md
-- 구현 커밋: 커밋 후 기록 (리뷰 반영 커밋은 review/AIR_refine_*.md)
+- 구현 커밋: bb6a28b (리뷰 반영 커밋은 review/AIR_refine_*.md)
 
 ## 아키텍처
 
