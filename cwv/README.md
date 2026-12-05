@@ -50,7 +50,7 @@ iOS/iPadOS 17 이상에서 Xcode로 설치한 앱은 아래 절차로 재설치�
 sh cwv/reinstall.sh
 ```
 - 연결된 아이폰을 자동으로 찾아 빌드하고 덮어쓰기 설치합니다. 사이트 목록과 설정은 유지됩니다. 기기가 여러 대면 `sh cwv/reinstall.sh <UDID>`.
-- Xcode Signing에서 Team을 한 번 지정해 두어야 합니다 (그 설정은 `project.pbxproj`에 들어가지만 커밋하지 않습니다).
+- Team은 Xcode Signing에서 한 번 지정하거나 (`project.pbxproj`에 들어가므로 커밋하지 않습니다), 환경변수로 넘깁니다: `DEVELOPMENT_TEAM=<팀 ID> sh cwv/reinstall.sh`. 환경변수 방식은 파일을 바꾸지 않습니다. 쉘 프로필에 `export DEVELOPMENT_TEAM=...`을 두면 평소처럼 `sh cwv/reinstall.sh`만 실행하면 됩니다.
 - iPad에 처음 설치할 때는 설정 > 개인정보 보호 및 보안에서 개발자 모드를 켭니다.
 - 처음 설치한 기기는 설정 > 일반 > VPN 및 기기 관리에서 개발자 프로필을 신뢰해야 실행됩니다.
 - 빌드 중 서명 단계에서 맥이 키체인 접근 허용을 물으면 허용해야 진행됩니다 (화면이 잠겨 있으면 멈춥니다).

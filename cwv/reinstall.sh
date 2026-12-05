@@ -1,7 +1,7 @@
 #!/bin/sh
 # 7일마다 재설치: 아이폰을 USB로 연결하고 잠금을 푼 뒤 `sh cwv/reinstall.sh`.
 # 연결된 실기기를 자동으로 찾는다 (여러 대면 첫 번째). 특정 기기는 `sh cwv/reinstall.sh <UDID>`.
-# 덮어쓰기 설치라 사이트 목록과 설정은 유지된다. Xcode Signing에서 Team을 한 번 지정해 두어야 한다.
+# 덮어쓰기 설치라 사이트 목록과 설정은 유지된다. Team은 Xcode Signing에서 지정하거나 환경변수 DEVELOPMENT_TEAM으로 넘긴다 (pbxproj를 건드리지 않아 커밋 걱정이 없다).
 set -e
 cd "$(dirname "$0")/.."
 
@@ -31,7 +31,7 @@ mkdir -p build
 LOG=build/reinstall.log
 echo "빌드 중... (처음이면 몇 분, 서명 단계에서 키체인 허용 창이 뜨면 허용하세요)"
 xcodebuild -project cwv/CWV.xcodeproj -scheme CWV -configuration Debug \
-  -destination "id=$DEVICE" -derivedDataPath build/dev -allowProvisioningUpdates build >"$LOG" 2>&1 \
+  -destination "id=$DEVICE" -derivedDataPath build/dev -allowProvisioningUpdates ${DEVELOPMENT_TEAM:+DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM} build >"$LOG" 2>&1 \
   || { tail -20 "$LOG"; echo "빌드 실패 (전체 로그: $LOG)"; exit 1; }
 grep -E "warning: cwv/CWV/default_page" "$LOG" | sort -u || true
 echo "설치 중..."
