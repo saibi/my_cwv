@@ -1,7 +1,7 @@
 # [WRI] 구현 노트
 
 - 계획: plan/WRI_plan_agy-gemini-helium-high.md
-- 구현 커밋: <커밋 후 기록> (리뷰 반영 커밋은 review/WRI_refine_*.md)
+- 구현 커밋: `1c9bf1c` (리뷰 반영 커밋은 review/WRI_refine_*.md)
 
 ## 아키텍처
 ```text
