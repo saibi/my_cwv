@@ -14,12 +14,14 @@ export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 exec /usr/bin/python3 -I - "$REPO_ROOT" "$@" <<'PY'
 import argparse
 import datetime
+import fcntl
+import hashlib
 import json
 import os
 import plistlib
 import re
 import shlex
-import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -32,6 +34,7 @@ TEAM_RE = re.compile(r"^[A-Za-z0-9]{10}$")
 AGENT_LABEL = "local.cwv.auto-reinstall"
 SECONDS_PER_DAY = 86400.0
 FREE_PROFILE_DAYS = 7.0
+MIN_FRESH_DAYS = 5.0
 
 
 def log_line(log_file: str, message: str, echo: bool = True) -> None:
@@ -40,7 +43,7 @@ def log_line(log_file: str, message: str, echo: bool = True) -> None:
     if echo:
         print(line, flush=True)
     try:
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
+        os.makedirs(os.path.dirname(log_file) or ".", exist_ok=True)
         with open(log_file, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     except OSError:
@@ -52,6 +55,10 @@ def get_now() -> float:
     if override:
         return float(override)
     return time.time()
+
+
+def hash_udid(udid: str) -> str:
+    return hashlib.sha256(udid.encode("utf-8")).hexdigest()[:16]
 
 
 def parse_config(path: str) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
@@ -66,7 +73,8 @@ def parse_config(path: str) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
         "BUNDLE_ID": "local.saibi.cwv",
     }
     devices: List[Tuple[str, str]] = []
-    seen_aliases = set()
+    seen_aliases_lower = set()
+    seen_udids_lower = set()
     with open(path, "r", encoding="utf-8") as fh:
         for lineno, raw in enumerate(fh, 1):
             line = raw.strip()
@@ -86,9 +94,14 @@ def parse_config(path: str) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
                     raise ValueError("설정 파일 %d줄 잘못된 별칭: %s" % (lineno, alias))
                 if not UDID_RE.match(udid):
                     raise ValueError("설정 파일 %d줄 잘못된 UDID 형식 (별칭: %s)" % (lineno, alias))
-                if alias in seen_aliases:
-                    raise ValueError("설정 파일 %d줄 중복 별칭: %s" % (lineno, alias))
-                seen_aliases.add(alias)
+                alias_key = alias.lower()
+                udid_key = udid.lower()
+                if alias_key in seen_aliases_lower:
+                    raise ValueError("설정 파일 %d줄 중복 별칭(대소문자 무시): %s" % (lineno, alias))
+                if udid_key in seen_udids_lower:
+                    raise ValueError("설정 파일 %d줄 중복 UDID (별칭: %s)" % (lineno, alias))
+                seen_aliases_lower.add(alias_key)
+                seen_udids_lower.add(udid_key)
                 devices.append((alias, udid))
             elif key in settings:
                 settings[key] = val
@@ -125,19 +138,64 @@ def parse_int(val: str, name: str, min_val: int = 1) -> int:
     return num
 
 
-def load_state(path: str) -> Dict[str, dict]:
+def sanitize_device_state(raw: object, alias: str, history_log: str) -> dict:
+    if not isinstance(raw, dict):
+        log_line(history_log, "[상태 복구] %s 항목이 손상되어 초기화합니다." % alias)
+        return {}
+    clean: dict = {}
+    for num_key in ("last_success", "expires_at", "last_attempt", "last_notified"):
+        val = raw.get(num_key)
+        if val is None:
+            continue
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            log_line(history_log, "[상태 복구] %s.%s 값이 유효하지 않아 무시합니다." % (alias, num_key))
+            continue
+        if val < 0:
+            log_line(history_log, "[상태 복구] %s.%s 값이 음수여서 무시합니다." % (alias, num_key))
+            continue
+        clean[num_key] = val
+    cf = raw.get("consecutive_failures")
+    if isinstance(cf, int) and not isinstance(cf, bool) and cf >= 0:
+        clean["consecutive_failures"] = cf
+    elif cf is not None:
+        log_line(history_log, "[상태 복구] %s.consecutive_failures 값이 유효하지 않아 0으로 초기화합니다." % alias)
+        clean["consecutive_failures"] = 0
+    lr = raw.get("last_result")
+    if isinstance(lr, str):
+        clean["last_result"] = lr
+    uh = raw.get("udid_hash")
+    if isinstance(uh, str) and uh:
+        clean["udid_hash"] = uh
+    return clean
+
+
+def load_state(path: str, history_log: str) -> Dict[str, dict]:
     if not os.path.isfile(path):
         return {}
     try:
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        if isinstance(data, dict) and isinstance(data.get("devices"), dict):
-            return data["devices"]
-        if isinstance(data, dict):
-            return data
-    except (OSError, ValueError):
-        pass
-    return {}
+    except (OSError, ValueError) as exc:
+        log_line(history_log, "[상태 복구] 상태 파일 로드 실패(%s), 빈 상태로 시작합니다." % type(exc).__name__)
+        return {}
+    raw_devices = None
+    if isinstance(data, dict) and "devices" in data:
+        if isinstance(data.get("devices"), dict):
+            raw_devices = data["devices"]
+        else:
+            log_line(history_log, "[상태 복구] 상태 파일 devices 필드가 손상되어 빈 상태로 시작합니다.")
+            return {}
+    elif isinstance(data, dict):
+        raw_devices = data
+    else:
+        log_line(history_log, "[상태 복구] 상태 파일 최상위 형식이 손상되어 빈 상태로 시작합니다.")
+        return {}
+    result: Dict[str, dict] = {}
+    for alias, entry in raw_devices.items():
+        if not isinstance(alias, str):
+            continue
+        result[alias] = sanitize_device_state(entry, alias, history_log)
+    return result
 
 
 def save_state(path: str, devices_state: Dict[str, dict]) -> None:
@@ -158,50 +216,29 @@ def save_state(path: str, devices_state: Dict[str, dict]) -> None:
                 pass
 
 
-def is_pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
-def acquire_lock(lock_dir: str) -> bool:
-    parent = os.path.dirname(lock_dir) or "."
+def acquire_lock(lock_file: str):
+    parent = os.path.dirname(lock_file) or "."
     os.makedirs(parent, exist_ok=True)
-    pid_file = os.path.join(lock_dir, "pid")
-    for _ in range(2):
-        try:
-            os.mkdir(lock_dir)
-            with open(pid_file, "w", encoding="utf-8") as fh:
-                fh.write("%d\n" % os.getpid())
-            return True
-        except FileExistsError:
-            try:
-                with open(pid_file, "r", encoding="utf-8") as fh:
-                    old_pid = int(fh.read().strip())
-            except (OSError, ValueError):
-                # pid 파일 생성 직전 경합이거나 깨진 잠금: 오래된 경우에만 회수
-                try:
-                    age = time.time() - os.path.getmtime(lock_dir)
-                except OSError:
-                    age = 0
-                if age < 60:
-                    return False
-                shutil.rmtree(lock_dir, ignore_errors=True)
-                continue
-            if is_pid_alive(old_pid):
-                return False
-            shutil.rmtree(lock_dir, ignore_errors=True)
-    return False
+    fh = open(lock_file, "a+", encoding="utf-8")
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return None
+    fh.seek(0)
+    fh.truncate()
+    fh.write("%d\n" % os.getpid())
+    fh.flush()
+    return fh
 
 
-def release_lock(lock_dir: str) -> None:
-    shutil.rmtree(lock_dir, ignore_errors=True)
+def release_lock(fh) -> None:
+    if fh is None:
+        return
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    finally:
+        fh.close()
 
 
 def get_profile_dirs() -> List[str]:
@@ -235,18 +272,31 @@ def dt_to_epoch(dt: datetime.datetime) -> float:
     return dt.timestamp()
 
 
-def read_embedded_expiration(app_path: str) -> Optional[float]:
+def read_embedded_profile_info(app_path: str) -> Tuple[Optional[float], str]:
     prof = os.path.join(app_path, "embedded.mobileprovision")
     pl = decode_profile(prof)
     if not pl:
-        return None
+        return None, ""
     exp = pl.get("ExpirationDate")
-    if not isinstance(exp, datetime.datetime):
-        return None
-    return dt_to_epoch(exp)
+    exp_epoch = dt_to_epoch(exp) if isinstance(exp, datetime.datetime) else None
+    app_id = str(pl.get("Entitlements", {}).get("application-identifier", ""))
+    return exp_epoch, app_id
 
 
-def remove_cached_profiles(bundle_id: str, team_id: str, app_path: str, log_file: str) -> int:
+def resolve_verified_app_id(embedded_app_id: str, bundle_id: str, team_id: str) -> Tuple[Optional[str], str]:
+    if not embedded_app_id or "." not in embedded_app_id:
+        return None, "임베디드 프로파일의 application-identifier를 확인할 수 없음"
+    emb_team, emb_bundle = embedded_app_id.split(".", 1)
+    if not emb_team or not TEAM_RE.match(emb_team):
+        return None, "임베디드 프로파일의 Team ID 형식이 올바르지 않음"
+    if emb_bundle != bundle_id:
+        return None, "임베디드 프로파일 번들 ID 불일치 (%s != %s)" % (emb_bundle, bundle_id)
+    if team_id and emb_team != team_id:
+        return None, "임베디드 프로파일 Team ID 불일치"
+    return embedded_app_id, ""
+
+
+def remove_cached_profiles(exact_app_id: str, app_path: str, log_file: str) -> int:
     removed = 0
     for d in get_profile_dirs():
         if not os.path.isdir(d):
@@ -259,18 +309,13 @@ def remove_cached_profiles(bundle_id: str, team_id: str, app_path: str, log_file
             if not pl:
                 continue
             app_id = str(pl.get("Entitlements", {}).get("application-identifier", ""))
-            matched = False
-            if team_id:
-                matched = app_id == ("%s.%s" % (team_id, bundle_id))
-            else:
-                matched = app_id == bundle_id or app_id.endswith(".%s" % bundle_id)
-            if matched:
+            if app_id == exact_app_id:
                 try:
                     os.unlink(path)
                     removed += 1
-                    log_line(log_file, "캐시 프로파일 삭제: %s" % path)
+                    log_line(log_file, "캐시 프로파일 삭제: %s" % name)
                 except OSError as exc:
-                    log_line(log_file, "캐시 프로파일 삭제 실패: %s (%s)" % (path, exc))
+                    log_line(log_file, "캐시 프로파일 삭제 실패: %s (%s)" % (name, type(exc).__name__))
     embedded = os.path.join(app_path, "embedded.mobileprovision")
     if os.path.isfile(embedded):
         try:
@@ -281,10 +326,10 @@ def remove_cached_profiles(bundle_id: str, team_id: str, app_path: str, log_file
     return removed
 
 
-def send_notification(title: str, body: str, log_file: str) -> None:
+def send_notification(title: str, body: str, log_file: str) -> bool:
     osascript = os.environ.get("WRI_OSASCRIPT", "/usr/bin/osascript")
     try:
-        subprocess.run(
+        proc = subprocess.run(
             [
                 osascript,
                 "-e", "on run argv",
@@ -299,9 +344,14 @@ def send_notification(title: str, body: str, log_file: str) -> None:
             stderr=subprocess.DEVNULL,
             timeout=10,
         )
-        log_line(log_file, "알림 전송: %s / %s" % (title, body))
+        if proc.returncode == 0:
+            log_line(log_file, "알림 전송: %s / %s" % (title, body))
+            return True
+        log_line(log_file, "알림 전송 실패(exit %d): %s" % (proc.returncode, title))
+        return False
     except Exception as exc:
-        log_line(log_file, "알림 전송 실패: %s" % exc)
+        log_line(log_file, "알림 전송 실패(%s): %s" % (type(exc).__name__, title))
+        return False
 
 
 def maybe_notify(
@@ -314,11 +364,11 @@ def maybe_notify(
     log_file: str,
 ) -> None:
     last_notified = float(dev_state.get("last_notified", 0) or 0)
-    if now - last_notified < cooldown_hours * 3600.0:
+    if last_notified > 0 and (now - last_notified) < cooldown_hours * 3600.0:
         log_line(log_file, "[알림 생략] %s (쿨다운 중)" % alias)
         return
-    send_notification(title, body, log_file)
-    dev_state["last_notified"] = int(now)
+    if send_notification(title, body, log_file):
+        dev_state["last_notified"] = int(now)
 
 
 def is_due(
@@ -383,12 +433,34 @@ def check_device_connected(udid: str, timeout_sec: int) -> Tuple[bool, str]:
     except subprocess.TimeoutExpired:
         return False, "연결 확인 타임아웃(%ds)" % timeout_sec
     except OSError as exc:
-        return False, "devicectl 실행 실패: %s" % exc
+        return False, "devicectl 실행 실패: %s" % type(exc).__name__
     if proc.returncode != 0:
-        tail = (proc.stdout or "").strip().splitlines()
-        msg = tail[-1] if tail else "exit %d" % proc.returncode
-        return False, msg
+        return False, "미연결 (exit %d)" % proc.returncode
     return True, "connected"
+
+
+def terminate_process_group(proc: subprocess.Popen, grace_sec: float = 5.0) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=grace_sec)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=grace_sec)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def run_reinstall(
@@ -397,6 +469,7 @@ def run_reinstall(
     team_id: str,
     device_log: str,
     repo_root: str,
+    timeout_sec: int = 600,
     append_log: bool = False,
 ) -> Tuple[int, str]:
     env = os.environ.copy()
@@ -406,18 +479,26 @@ def run_reinstall(
     os.makedirs(os.path.dirname(device_log) or ".", exist_ok=True)
     reinstall_log = os.path.join(repo_root, "build", "reinstall.log")
     started_at = time.time() - 1.0
+    timed_out = False
     with open(device_log, mode, encoding="utf-8") as out:
         if append_log:
             out.write("\n--- 프로파일 캐시 삭제 후 재시도 ---\n")
-        proc = subprocess.run(
+            out.flush()
+        proc = subprocess.Popen(
             ["/bin/sh", reinstall_script, udid],
             env=env,
             cwd=repo_root,
             stdout=out,
             stderr=subprocess.STDOUT,
-            text=True,
-            timeout=600,
+            start_new_session=True,
         )
+        try:
+            rc = proc.wait(timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            terminate_process_group(proc)
+            rc = 124
+            out.write("\n[오류] reinstall 타임아웃(%ds)으로 프로세스 그룹을 종료했습니다.\n" % timeout_sec)
         if os.path.isfile(reinstall_log):
             try:
                 if os.path.getmtime(reinstall_log) >= started_at:
@@ -426,15 +507,11 @@ def run_reinstall(
                         out.write(rf.read())
             except OSError:
                 pass
-    summary = "exit %d" % proc.returncode
-    try:
-        with open(device_log, "r", encoding="utf-8", errors="replace") as rf:
-            lines = [ln.strip() for ln in rf.read().splitlines() if ln.strip()]
-        if lines:
-            summary = lines[-1][:140]
-    except OSError:
-        pass
-    return proc.returncode, summary
+    if timed_out:
+        return 124, "재설치 타임아웃"
+    if rc != 0:
+        return rc, "빌드/설치 실패(exit %d)" % rc
+    return 0, "ok"
 
 
 def agent_plist_path() -> str:
@@ -485,10 +562,31 @@ def install_agent(repo_root: str, config_path: str, state_path: str, log_dir: st
     return 0
 
 
+def is_not_loaded_message(output: str) -> bool:
+    low = output.lower()
+    return (
+        "could not find service" in low
+        or "no such process" in low
+        or "service not found" in low
+        or "boot-out failed: 3:" in low
+    )
+
+
 def uninstall_agent() -> int:
     plist_path = agent_plist_path()
     domain = "gui/%d" % os.getuid()
-    subprocess.run(["launchctl", "bootout", domain, plist_path], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    launchctl_bin = os.environ.get("WRI_LAUNCHCTL", "launchctl")
+    res = subprocess.run(
+        [launchctl_bin, "bootout", domain, plist_path],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    out = (res.stdout or "").strip()
+    if res.returncode != 0 and not is_not_loaded_message(out):
+        print("LaunchAgent 해제 실패(exit %d): %s (plist 유지: %s)" % (res.returncode, out, plist_path), file=sys.stderr)
+        return 1
     if os.path.isfile(plist_path):
         os.unlink(plist_path)
         print("LaunchAgent 해제 및 삭제 완료: %s" % plist_path)
@@ -550,11 +648,15 @@ def main(argv: List[str]) -> int:
 
     now = get_now()
     history_log = os.path.join(args.log_dir, "wri_history.log")
-    state = load_state(args.state)
+    device_log_dir = os.path.join(args.log_dir, "wri_devices")
 
     if args.dry_run:
-        for alias, _udid in devices:
-            dev_state = state.get(alias, {})
+        state = load_state(args.state, history_log)
+        for alias, udid in devices:
+            dev_state = dict(state.get(alias, {}))
+            uh = hash_udid(udid)
+            if dev_state.get("udid_hash") and dev_state["udid_hash"] != uh:
+                dev_state = {}
             due, reason = is_due(dev_state, now, refresh_after_days, args.force)
             warn, warn_reason = should_warn_expiry(dev_state, now, warn_after_days)
             tag = "DUE" if due else "SKIP"
@@ -562,8 +664,9 @@ def main(argv: List[str]) -> int:
             print("[%s] %s - %s%s" % (tag, alias, reason, extra))
         return 0
 
-    lock_dir = os.environ.get("WRI_LOCK_DIR") or os.path.join(args.log_dir, "wri.lock")
-    if not acquire_lock(lock_dir):
+    lock_file = os.environ.get("WRI_LOCK_FILE") or os.path.join(repo_root, "build", "wri.lock")
+    lock_fh = acquire_lock(lock_file)
+    if lock_fh is None:
         log_line(history_log, "[건너뜀] 다른 auto_reinstall 실행이 진행 중입니다.")
         return 0
 
@@ -572,13 +675,35 @@ def main(argv: List[str]) -> int:
         repo_root, "build", "dev", "Build", "Products", "Debug-iphoneos", "CWV.app"
     )
     timeout_details = int(os.environ.get("WRI_TIMEOUT_DETAILS", "30"))
+    timeout_reinstall = int(os.environ.get("WRI_TIMEOUT_REINSTALL", "600"))
+    min_fresh_seconds = MIN_FRESH_DAYS * SECONDS_PER_DAY
     had_failure = False
 
     try:
+        state = load_state(args.state, history_log)
         for alias, udid in devices:
+            uh = hash_udid(udid)
             dev_state = dict(state.get(alias, {}))
+            if dev_state.get("udid_hash") and dev_state["udid_hash"] != uh:
+                log_line(history_log, "[초기화] %s - 등록 UDID가 변경되어 상태를 초기화합니다." % alias)
+                dev_state = {}
+            dev_state["udid_hash"] = uh
+
             due, reason = is_due(dev_state, now, refresh_after_days, args.force)
             if not due:
+                warn, warn_reason = should_warn_expiry(dev_state, now, warn_after_days)
+                if warn:
+                    maybe_notify(
+                        dev_state,
+                        alias,
+                        "CWV 만료 임박 (%s)" % alias,
+                        "%s - 갱신 주기를 확인하세요." % warn_reason,
+                        now,
+                        notify_cooldown_hours,
+                        history_log,
+                    )
+                    state[alias] = dev_state
+                    save_state(args.state, state)
                 log_line(history_log, "[건너뜀] %s - %s" % (alias, reason))
                 continue
 
@@ -602,42 +727,52 @@ def main(argv: List[str]) -> int:
                 save_state(args.state, state)
                 continue
 
-            device_log = os.path.join(args.log_dir, "wri_%s.log" % alias)
+            device_log = os.path.join(device_log_dir, "%s.log" % alias)
             log_line(history_log, "[시작] %s - %s" % (alias, reason))
-            try:
-                rc, summary = run_reinstall(reinstall_script, udid, team_id, device_log, repo_root, append_log=False)
-            except subprocess.TimeoutExpired:
-                rc, summary = 124, "reinstall 타임아웃(600s)"
+            rc, summary = run_reinstall(
+                reinstall_script,
+                udid,
+                team_id,
+                device_log,
+                repo_root,
+                timeout_sec=timeout_reinstall,
+                append_log=False,
+            )
 
             expires_at = None
-            min_fresh_seconds = refresh_after_days * SECONDS_PER_DAY
             if rc == 0:
-                expires_at = read_embedded_expiration(app_path)
+                expires_at, embedded_app_id = read_embedded_profile_info(app_path)
                 if expires_at is None or (expires_at - now) < min_fresh_seconds:
-                    rem_str = (
-                        "%.2f일" % ((expires_at - now) / SECONDS_PER_DAY)
-                        if expires_at is not None
-                        else "확인 불가"
-                    )
-                    log_line(
-                        history_log,
-                        "[재시도] %s - 만료일 미연장(남은 기간: %s), 캐시 프로파일 삭제 후 1회 재실행" % (alias, rem_str),
-                    )
-                    remove_cached_profiles(bundle_id, team_id, app_path, history_log)
-                    try:
-                        rc, summary = run_reinstall(reinstall_script, udid, team_id, device_log, repo_root, append_log=True)
-                    except subprocess.TimeoutExpired:
-                        rc, summary = 124, "reinstall 재시도 타임아웃(600s)"
-                    if rc == 0:
-                        expires_at = read_embedded_expiration(app_path)
-                        if expires_at is None or (expires_at - now) < min_fresh_seconds:
-                            rem_str = (
-                                "%.2f일" % ((expires_at - now) / SECONDS_PER_DAY)
-                                if expires_at is not None
-                                else "확인 불가"
-                            )
-                            rc = 1
-                            summary = "프로파일 만료일 미연장 (남은 기간: %s)" % rem_str
+                    exact_app_id, verify_err = resolve_verified_app_id(embedded_app_id, bundle_id, team_id)
+                    if not exact_app_id:
+                        rc = 1
+                        summary = "프로파일 식별자 검증 실패"
+                        log_line(history_log, "[실패] %s - %s" % (alias, verify_err))
+                    else:
+                        rem_str = (
+                            "%.2f일" % ((expires_at - now) / SECONDS_PER_DAY)
+                            if expires_at is not None
+                            else "확인 불가"
+                        )
+                        log_line(
+                            history_log,
+                            "[재시도] %s - 만료일 미연장(남은 기간: %s), 캐시 프로파일 삭제 후 1회 재실행" % (alias, rem_str),
+                        )
+                        remove_cached_profiles(exact_app_id, app_path, history_log)
+                        rc, summary = run_reinstall(
+                            reinstall_script,
+                            udid,
+                            team_id,
+                            device_log,
+                            repo_root,
+                            timeout_sec=timeout_reinstall,
+                            append_log=True,
+                        )
+                        if rc == 0:
+                            expires_at, _ = read_embedded_profile_info(app_path)
+                            if expires_at is None or (expires_at - now) < min_fresh_seconds:
+                                rc = 1
+                                summary = "프로파일 만료일 미연장"
 
             if rc == 0:
                 dev_state["last_success"] = int(now)
@@ -655,7 +790,7 @@ def main(argv: List[str]) -> int:
                     dev_state,
                     alias,
                     "CWV 재설치 실패 (%s)" % alias,
-                    "%s (연속 %d회)" % (summary[:80], dev_state["consecutive_failures"]),
+                    "%s (연속 %d회) - 로컬 로그를 확인하세요." % (summary, dev_state["consecutive_failures"]),
                     now,
                     notify_cooldown_hours,
                     history_log,
@@ -664,7 +799,7 @@ def main(argv: List[str]) -> int:
             state[alias] = dev_state
             save_state(args.state, state)
     finally:
-        release_lock(lock_dir)
+        release_lock(lock_fh)
 
     return 1 if had_failure else 0
 

@@ -7,17 +7,18 @@
 ```text
 LaunchAgent (local.cwv.auto-reinstall, StartInterval=3600)
   -> cwv/auto_reinstall.sh (/usr/bin/python3 -I 실행)
-       |-- 설정 로드: cwv/auto_reinstall.conf (git 제외, 단순 key=value/device 파싱)
-       |-- 잠금 획득: build/wri.lock (mkdir 원자적 lock + 죽은 PID 회수)
-       |-- 상태 로드: build/wri_state.json (기기별 last_success/expires_at/last_notified)
+       |-- 설정 로드: cwv/auto_reinstall.conf (git 제외, 단순 key=value/device 파싱, 중복 별칭/UDID 거부)
+       |-- 배타 잠금: build/wri.lock (fcntl.flock LOCK_EX|LOCK_NB)
+       |-- 상태 로드: build/wri_state.json (잠금 획득 후 로드, 손상 항목 격리, udid_hash 검증)
        |-- 기기별 순회:
        |     1) 재설치 필요 여부 판정 (--force, 미설치, 경과일 >= 5일, 남은 만료일 <= 2일)
+       |        -> 비대상 기기여도 경고 기준(WARN_AFTER_DAYS) 도달 시 알림 전송
        |     2) xcrun devicectl device info details --device <UDID> (무선 깨우기/확인)
-       |     3) cwv/reinstall.sh <UDID> 호출 (DEVELOPMENT_TEAM env 주입)
-       |     4) CWV.app/embedded.mobileprovision ExpirationDate 검증
-       |        -> 남은 기간 < 5일이면 해당 번들/팀 캐시 프로파일 삭제 후 1회 재실행
-       |     5) 실패 또는 만료 임박(남은 기간 <= 1.5일) 시 osascript 알림 (6시간 쿨다운)
-       |     6) 기기별 로그(build/wri_<alias>.log) 및 요약 로그(build/wri_history.log) 저장
+       |     3) cwv/reinstall.sh <UDID> 호출 (별도 프로세스 그룹, 타임아웃 시 killpg 정리)
+       |     4) CWV.app/embedded.mobileprovision ExpirationDate/application-identifier 검증
+       |        -> 남은 기간 < 5일(MIN_FRESH_DAYS)이면 검증된 정확 일치 캐시만 삭제 후 1회 재실행
+       |     5) 실패(고정 문구, 외부 원문 미노출) 또는 만료 임박 시 osascript 알림 (성공 시에만 6시간 쿨다운)
+       |     6) 기기별 로그(build/wri_devices/<alias>.log) 및 요약 로그(build/wri_history.log) 저장
        +-- 상태 원자적 저장 + 잠금 해제
 ```
 
@@ -54,14 +55,14 @@ LaunchAgent (local.cwv.auto-reinstall, StartInterval=3600)
 | LaunchAgent 인자 | 기본 경로 실행 | 기본과 다른 `--config`/`--state`/`--log-dir` 지정 시 plist 인자에 자동 전달 | 커스텀 경로로 운영해도 동일 설정을 유지하도록 함 |
 
 ## 검증 결과
-- `sh cwv/test_auto_reinstall.sh`: 7/7 `[PASS]`, `ALL WRI TESTS PASSED`
+- `sh cwv/test_auto_reinstall.sh`: 리뷰 반영 후 14/14 `[PASS]`, `ALL WRI TESTS PASSED (14/14)`
 - 실기기 무선 재설치(`--force --device <1차 기기>`): 첫 실행 시 기존 캐시 프로파일(남은 1.20일) 재사용을 감지 -> 캐시 삭제 후 1회 재실행 -> `** BUILD SUCCEEDED **`, `App installed:`, 만료일 `2026-12-26 06:17 UTC`로 연장 확인 (총 16초)
 - `--dry-run`: 성공 직후 `[SKIP] ... 마지막 성공 후 0.00일 경과 (갱신 불필요)` 출력 확인
 - `launchctl kickstart -k gui/<uid>/local.cwv.auto-reinstall`: `last exit code = 0`, `build/wri_launchd.log` 및 `build/wri_history.log` 기록 확인
-- 미검증: `LaunchAgent` 비대화형 세션에서의 실제 `xcodebuild` 키체인 서명 통과 여부(현재 기기 만료가 7일 남아 있어 5일 후 첫 자동 갱신 시 확인 필요), 2대 이상 기기 동시 등록 실전 테스트
+- 임시 LaunchAgent(`local.cwv.auto-reinstall-wri-verify`, 최소 `PATH`, `--force`) 실전 검증: 키체인 차단 없이 `xcodebuild` -> 서명 -> 무선 설치 -> `expires_at`/`udid_hash` 기록 성공 (전체 10초, 임시 plist/상태 파일 정리 완료)
+- 미검증: 2대 이상 기기 동시 등록 실전 테스트
 
 ## 남은 한계
 - Mac이 깨어 있고 대상 기기가 같은 Wi-Fi에 있어야 갱신된다.
 - iPadOS 15/16 이하 기기는 Xcode 실기기 지원 범위 밖이라 기존 iloader USB 수동 설치를 유지한다.
-- `LaunchAgent` 비대화형 세션에서 키체인 서명 허용 창이 막히면 키체인 항목에서 `codesign`을 "항상 허용"으로 두어야 한다 (첫 5일 주기 갱신 때 확인).
 - 기기별 `reinstall.sh` 호출 구조라 기기가 늘면 총 빌드 시간이 선형으로 늘어난다 (현재 단일 기기 1회 약 6~8초 수준).

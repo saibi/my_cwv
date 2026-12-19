@@ -80,5 +80,5 @@ iOS/iPadOS 17 이상에서 Xcode로 한 번 Wi-Fi 페어링된 기기들은 Mac�
    ```
    해제하려면 `sh cwv/auto_reinstall.sh --uninstall-agent`.
 - **기기 추가**: `cwv/auto_reinstall.conf`에 `device=<새별칭> <UDID>` 한 줄만 추가하면 다음 주기부터 자동 포함됩니다 (재등록 불필요).
-- **알림**: 성공 시에는 로그(`build/wri_history.log`, `build/wri_<별칭>.log`)만 남기고, 실패 또는 만료 임박(`expires_at`까지 1.5일 이하)일 때만 macOS 알림을 띄웁니다 (기기별 6시간 쿨다운).
+- **알림**: 성공 시에는 로그(`build/wri_history.log`, `build/wri_devices/<별칭>.log`)만 남기고, 실패 또는 만료 임박(`expires_at`까지 1.5일 이하)일 때만 macOS 알림을 띄웁니다 (기기별 6시간 쿨다운).
 - **자체 검증**: `sh cwv/test_auto_reinstall.sh` (스텁 기반, 실기기 불필요).
