@@ -500,6 +500,10 @@ struct TestSite {
         assert(licenseNotice(nil).hasSuffix("저장소의 LICENSE(MIT)를 참고하세요."))
         let lic = licenseNotice(try String(contentsOfFile: "LICENSE", encoding: .utf8))
         assert(lic.contains("\n\nMIT License\n\nCopyright") && lic.contains("Permission is hereby granted, free of charge, to any person obtaining a copy of this software"))
+        // 전문 보존: 안내 한 줄을 뺀 본문의 단어 배열이 LICENSE 원문과 같다 (INF-R2)
+        func words(_ s: String) -> [String] { s.split(whereSeparator: { $0.isWhitespace }).map(String.init) }
+        let licRaw = try String(contentsOfFile: "LICENSE", encoding: .utf8)
+        assert(words(lic) == words(licenseNotice("")) + words(licRaw) && words(licRaw).count > 100)
 
         // JSON 왕복
         let back = try JSONDecoder().decode([Site].self, from: JSONEncoder().encode(pages))

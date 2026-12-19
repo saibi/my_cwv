@@ -30,10 +30,11 @@
 | 고지문 함수 위치 | `SettingsView.swift`의 `LicenseView` | `Site.swift`의 `licenseNotice` + `test_site.swift` 검증 | 줄바꿈 합치기가 논리가 되어 자체 검증 대상이 됐고, 테스트 빌드는 Site.swift만 포함한다 |
 
 ## 검증 결과
-- `build/test_site` OK (licenseNotice: 줄 합치기, CRLF, 파일 없음 대체 문구, 실제 LICENSE).
+- `build/test_site` OK (licenseNotice: 줄 합치기, CRLF, 파일 없음 대체 문구, 실제 LICENSE 전문 단어 보존(INF-R2)).
 - 시뮬레이터 Debug 빌드 성공, `CWV.app/LICENSE.txt` == `LICENSE` (`cmp`).
 - 스크린샷: 목록 상단 버튼 순서와 `v0.7.0`, 설정 화면(제목 "설정", 맨 아래 "정보 > 오픈소스 라이선스"), 라이선스 화면.
 - 확인하지 못한 것: `...` 메뉴를 펼친 모습(시뮬레이터 GUI 앱이 이 Mac에 없어 탭 불가, 코드 순서로만 확인), iPad 분할 화면의 [숨기기] [편집] + 배치, 실기기, iOS 15(iPad Air 2).
 
 ## 남은 한계
+- 실기기에서 확인할 것 (INF-R1): `...` 메뉴를 펼친 순서, 메뉴 -> 설정 -> 정보 -> 오픈소스 라이선스 -> 뒤로 -> 완료 탭 경로, iPad 최소 목록 너비 240pt에서 [숨기기] [편집] + 배치.
 - 나중에 외부 라이브러리를 넣으면 `licenseNotice`의 안내 문구와 고지 내용을 함께 바꿔야 한다.
