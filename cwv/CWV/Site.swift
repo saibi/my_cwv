@@ -28,12 +28,15 @@ struct Site: Codable, Identifiable, Equatable {
 }
 
 /// 데스크톱 사이트용 User-Agent. 모바일이면 nil (웹뷰 설정의 기본 Safari 모바일 UA를 쓴다).
-/// 글자 크기 주입 스크립트. 사이트 CSS가 하위 요소(`*`, body)에 text-size-adjust: none을 직접 걸면
-/// <html>에만 건 값은 상속이 끊겨 안 먹으므로, 모든 요소에 !important로 건다 (TSA).
-/// `:is(*,#cwv)`로 id 수준의 우선순위(모든 요소에 일치, id가 cwv인 요소도 제외하지 않음)를 줘서, 사이트가 body 등에 !important로 none을 걸어도 이긴다 (사이트마다 따로 대응하지 않기 위해).
+/// 글자 크기 주입 스크립트. N%는 body에만 걸고, 하위 요소는 모두 inherit !important로 그 값을 물려받게 한다 (TXZ).
+/// - 사이트 CSS가 하위 요소(`*`, body)에 text-size-adjust: none을 걸어도 inherit !important가 덮는다 (TSA).
+/// - 모든 요소에 N%를 직접 걸면 iOS 27의 WebKit은 선언한 요소마다 N%를 곱해 중첩될수록 커진다 (TXZ, iOS 27.3 실기기 측정).
+/// - html이 아니라 body에 거는 이유: iOS 27.3에서 html에 걸면 rem 글자도 N%를 두 번 받았다.
+/// `:is(...,#cwv)`로 id 수준의 우선순위(id가 cwv인 요소도 제외하지 않음)를 줘서, 사이트가 !important로 none을 걸어도 이긴다.
 func textSizeScript(percent: Int) -> String {
     "(function(){var d=document.documentElement;if(!d)return;var s=document.getElementById('cwv-tsa');if(!s){s=document.createElement('style');s.id='cwv-tsa';d.appendChild(s);}"
-    + "s.textContent=':is(html,#cwv),:is(html,#cwv) :is(*,#cwv),:is(html,#cwv) :is(*,#cwv)::before,:is(html,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}';})();"
+    + "s.textContent=':is(body,#cwv){-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}"
+    + ":is(body,#cwv) :is(*,#cwv),:is(body,#cwv) :is(*,#cwv)::before,:is(body,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:inherit !important;text-size-adjust:inherit !important}';})();"
 }
 
 func customUserAgent(desktop: Bool) -> String? {
