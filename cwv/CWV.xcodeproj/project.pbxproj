@@ -61,6 +61,7 @@
 				A10000000000000000000004 /* Frameworks */,
 				A10000000000000000000009 /* Resources */,
 				A10000000000000000000031 /* Stamp build time */,
+				A10000000000000000000032 /* Copy LICENSE */,
 			);
 			buildRules = (
 			);
@@ -158,6 +159,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "date '+%Y-%m-%d %H:%M' > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+		};
+		A10000000000000000000032 /* Copy LICENSE */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../LICENSE",
+			);
+			name = "Copy LICENSE";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LICENSE.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cp \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

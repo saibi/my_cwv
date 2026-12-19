@@ -47,10 +47,26 @@ struct SettingsView: View {
                             .disabled(sidebarWidth == sidebarDefaultWidth)
                     }
                 }
+                Section(header: Text("정보")) {
+                    NavigationLink("오픈소스 라이선스") { LicenseView() }
+                }
             }
-            .navigationTitle("옵션")
+            .navigationTitle("설정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { dismiss() } } }
         }
+    }
+}
+
+struct LicenseView: View {
+    private let text = licenseNotice(Bundle.main.url(forResource: "LICENSE", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) })
+
+    var body: some View {
+        ScrollView {
+            Text(text).font(.footnote).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding()
+        }
+        .navigationTitle("오픈소스 라이선스")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

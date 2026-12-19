@@ -495,6 +495,12 @@ struct TestSite {
         assert(tsa.contains(":is(html,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}") && tsa.contains("getElementById('cwv-tsa')"))
         assert(textSizeScript(percent: 50).contains("adjust:50% !important"))
 
+        // INF: 라이선스 고지문은 한 줄 안내 + LICENSE, 문단 안 줄바꿈은 공백으로 합친다
+        assert(licenseNotice("A\nB\r\n\r\nC\n") == "외부 오픈소스 라이브러리를 사용하지 않습니다.\n\nA B\n\nC")
+        assert(licenseNotice(nil).hasSuffix("저장소의 LICENSE(MIT)를 참고하세요."))
+        let lic = licenseNotice(try String(contentsOfFile: "LICENSE", encoding: .utf8))
+        assert(lic.contains("\n\nMIT License\n\nCopyright") && lic.contains("Permission is hereby granted, free of charge, to any person obtaining a copy of this software"))
+
         // JSON 왕복
         let back = try JSONDecoder().decode([Site].self, from: JSONEncoder().encode(pages))
         assert(back == pages)

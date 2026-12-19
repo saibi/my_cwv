@@ -487,3 +487,13 @@ enum FabCorner: String, CaseIterable {
         }
     }
 }
+
+/// 오픈소스 라이선스 화면의 고지문 (INF). 빌드 단계 "Copy LICENSE"가 저장소 루트 LICENSE를 번들에 LICENSE.txt로 넣는다 (INF-Q2).
+/// 외부 라이브러리가 없다는 한 줄을 앞에 붙이고 (INF-Q1), LICENSE의 80자 줄바꿈은 문단 안에서 공백으로 합쳐 화면 폭에 맞게 흐르게 한다.
+func licenseNotice(_ license: String?) -> String {
+    let body = license.map { text in
+        text.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: "\n\n").map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n\n")
+    }
+    return "외부 오픈소스 라이브러리를 사용하지 않습니다.\n\n" + (body ?? "라이선스 파일을 찾지 못했습니다. 저장소의 LICENSE(MIT)를 참고하세요.")
+}

@@ -61,20 +61,22 @@ struct SiteListView: View {
             .frame(maxWidth: 700)  // iPad 등 넓은 화면에서 목록이 끝까지 늘어나지 않게 가운데 정렬
             .frame(maxWidth: .infinity)
             .background(Color(.systemGroupedBackground))
-            .overlay { if store.sites.isEmpty { Text("오른쪽 위 +로 추가하거나 ... 메뉴에서 기본값으로 초기화하세요").foregroundStyle(.secondary).padding() } }
+            .overlay { if store.sites.isEmpty { Text("오른쪽 위 +로 추가하거나 왼쪽 위 ... 메뉴에서 기본값으로 초기화하세요").foregroundStyle(.secondary).padding() } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    if let onHide { Button(action: onHide) { Image(systemName: side == .leading ? "sidebar.left" : "sidebar.right") }.accessibilityLabel("목록 숨기기") }
+                ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
-                        Button { showSettings = true } label: { Label("옵션", systemImage: "gearshape") }
-                        Divider()
                         Button("CSV로 백업 (파일 앱에 저장)") { startExport() }
                         Button("CSV에서 복원 (파일 앱에서 선택)") { importing = true }
                         Divider()
                         Button("기본값으로 초기화", role: .destructive) { confirmReset = true }
+                        Divider()
+                        Button { showSettings = true } label: { Label("설정", systemImage: "gearshape") }
                     } label: { Image(systemName: "ellipsis.circle") }
+                }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    if let onHide { Button(action: onHide) { Image(systemName: side == .leading ? "sidebar.left" : "sidebar.right") }.accessibilityLabel("목록 숨기기") }
+                    EditButton()
                     Button { editing = EditTarget(existing: nil) } label: { Image(systemName: "plus") }
                 }
             }
