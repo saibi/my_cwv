@@ -11,3 +11,4 @@ xcuserdata/
 default_page.csv
 *.swp
 cwv/sreinstall.sh
+cwv/auto_reinstall.conf

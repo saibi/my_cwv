@@ -1,0 +1,17 @@
+# 개인용 무선 자동 재설치 설정 견본 (복사 후 개인 값을 채운다; 원본은 git 제외)
+# cp cwv/auto_reinstall.conf.example cwv/auto_reinstall.conf
+
+# Apple Developer Team ID (10자리 영숫자, 공개 저장소에 커밋 금지)
+DEVELOPMENT_TEAM=YOUR_TEAM_ID
+
+# 갱신 주기 및 알림 임계값
+REFRESH_AFTER_DAYS=5
+WARN_AFTER_DAYS=5.5
+CHECK_INTERVAL_SECONDS=3600
+NOTIFY_COOLDOWN_HOURS=6
+BUNDLE_ID=local.saibi.cwv
+
+# 대상 기기 목록: device=<별칭> <UDID>
+# 별칭은 영문, 숫자, 하이픈(-), 밑줄(_), 마침표(.)만 사용 (로그 파일명 및 --device 인자에 사용)
+# device=my-iphone 00000000-0000000000000000
+# device=my-ipad 00000000-0000000000000000

@@ -57,3 +57,28 @@ sh cwv/reinstall.sh
 
 ### SideStore는 쓰지 않습니다
 SideStore(7일 자동 갱신)를 시도했지만 이 프로젝트에서는 설정 중 `Bundle identifier unavailable` 오류로 설치가 막혔습니다. `cwv/make_ipa.sh`는 iloader에서 서명해 설치할 무서명 IPA를 만듭니다.
+
+## 다중 기기 무선 자동 재설치 (macOS LaunchAgent)
+iOS/iPadOS 17 이상에서 Xcode로 한 번 Wi-Fi 페어링된 기기들은 Mac이 같은 Wi-Fi에 있을 때 `cwv/auto_reinstall.sh`와 `LaunchAgent`로 7일 만료 전에 자동 재설치할 수 있습니다. (iPadOS 15/16은 위의 iloader USB 절차를 사용합니다.)
+
+1. 견본을 복사해 개인 설정 파일을 만듭니다 (`cwv/auto_reinstall.conf`는 git 제외).
+   ```
+   cp cwv/auto_reinstall.conf.example cwv/auto_reinstall.conf
+   ```
+   `DEVELOPMENT_TEAM`과 `device=<별칭> <UDID>` 줄을 채웁니다 (별칭은 영문, 숫자, `-`, `_`, `.`만 사용).
+2. 대상 판정과 1대 무선 설치를 먼저 확인합니다.
+   ```
+   sh cwv/auto_reinstall.sh --dry-run
+   sh cwv/auto_reinstall.sh --force --device <별칭>
+   ```
+   - `xcrun devicectl device info details --device <UDID>`로 유휴 상태(`localNetwork`)의 기기를 깨워 연결을 확인합니다.
+   - 설치 후 `CWV.app/embedded.mobileprovision`의 실제 `ExpirationDate`를 읽어, 남은 기간이 `REFRESH_AFTER_DAYS`(기본 5일) 미만이면 로컬 `local.saibi.cwv` 캐시 프로파일만 지우고 1회 재실행해 만료일을 연장합니다.
+3. 정상 동작을 확인하면 주기 실행 에이전트(`StartInterval = 3600`, 1시간마다 체크)를 등록합니다.
+   ```
+   sh cwv/auto_reinstall.sh --install-agent
+   launchctl kickstart -k gui/$(id -u)/local.cwv.auto-reinstall   # 즉시 실행 테스트
+   ```
+   해제하려면 `sh cwv/auto_reinstall.sh --uninstall-agent`.
+- **기기 추가**: `cwv/auto_reinstall.conf`에 `device=<새별칭> <UDID>` 한 줄만 추가하면 다음 주기부터 자동 포함됩니다 (재등록 불필요).
+- **알림**: 성공 시에는 로그(`build/wri_history.log`, `build/wri_<별칭>.log`)만 남기고, 실패 또는 만료 임박(`expires_at`까지 1.5일 이하)일 때만 macOS 알림을 띄웁니다 (기기별 6시간 쿨다운).
+- **자체 검증**: `sh cwv/test_auto_reinstall.sh` (스텁 기반, 실기기 불필요).
