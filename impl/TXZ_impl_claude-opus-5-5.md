@@ -1,7 +1,7 @@
 # [TXZ] 구현 노트
 
 - 계획: plan/TXZ_plan_claude-opus-5-5.md
-- 구현 커밋: (커밋 후 기록) (리뷰 반영 커밋은 review/TXZ_refine_*.md)
+- 구현 커밋: 7e9728c (리뷰 반영 커밋은 review/TXZ_refine_*.md)
 
 ## 아키텍처
 | 파일 | 변경 |
