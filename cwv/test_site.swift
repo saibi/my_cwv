@@ -492,11 +492,13 @@ struct TestSite {
         // TSA: 글자 크기 스크립트는 모든 요소에 !important로 값을 넣고, 같은 style 요소를 재사용한다
         let tsa = textSizeScript(percent: 130)
         assert(!tsa.contains(":not(#cwv)"))  // id가 cwv인 요소를 빼면 안 된다 (TSA-R1)
-        assert(tsa.contains("getElementById('cwv-tsa')"))
+        assert(tsa.contains("querySelector('style#cwv-tsa')") && !tsa.contains("getElementById"))  // 같은 id의 사이트 요소를 덮어쓰지 않는다 (TXZ-R3)
         // TXZ: N%는 body 한 곳에만, 하위 요소는 inherit (모든 요소에 N%를 걸면 iOS 27에서 중첩마다 곱해진다)
-        assert(tsa.contains("s.textContent=':is(body,#cwv){-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}:is(body,#cwv) :is(*,#cwv),"))
-        assert(tsa.contains(":is(body,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:inherit !important;text-size-adjust:inherit !important}"))
-        assert(tsa.components(separatedBy: "130%").count - 1 == 2 && !tsa.contains(":is(html"))  // N%는 body 규칙의 두 속성에만
+        // body만 N%(html#cwv에 걸리지 않게 body: 로 시작, TXZ-R1), body 자신과 하위 요소의 ::before/::after까지 inherit (TXZ-R2, R4)
+        assert(tsa.contains("s.textContent='body:is(*,#cwv){-webkit-text-size-adjust:130% !important;text-size-adjust:130% !important}"
+            + "body:is(*,#cwv)::before,body:is(*,#cwv)::after,body:is(*,#cwv) :is(*,#cwv),body:is(*,#cwv) :is(*,#cwv)::before,body:is(*,#cwv) :is(*,#cwv)::after"
+            + "{-webkit-text-size-adjust:inherit !important;text-size-adjust:inherit !important}';"))
+        assert(tsa.components(separatedBy: "130%").count - 1 == 2 && !tsa.contains(":is(body") && !tsa.contains("html"))  // N%는 body 규칙의 두 속성에만
         assert(textSizeScript(percent: 50).contains("adjust:50% !important"))
 
         // INF: 라이선스 고지문은 한 줄 안내 + LICENSE, 문단 안 줄바꿈은 공백으로 합친다

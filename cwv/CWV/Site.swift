@@ -32,11 +32,14 @@ struct Site: Codable, Identifiable, Equatable {
 /// - 사이트 CSS가 하위 요소(`*`, body)에 text-size-adjust: none을 걸어도 inherit !important가 덮는다 (TSA).
 /// - 모든 요소에 N%를 직접 걸면 iOS 27의 WebKit은 선언한 요소마다 N%를 곱해 중첩될수록 커진다 (TXZ, iOS 27.3 실기기 측정).
 /// - html이 아니라 body에 거는 이유: iOS 27.3에서 html에 걸면 rem 글자도 N%를 두 번 받았다.
-/// `:is(...,#cwv)`로 id 수준의 우선순위(id가 cwv인 요소도 제외하지 않음)를 줘서, 사이트가 !important로 none을 걸어도 이긴다.
+/// `body:is(*,#cwv)`, `:is(*,#cwv)`로 id 수준의 우선순위(id가 cwv인 요소도 제외하지 않음)를 줘서, 사이트가 !important로 none을 걸어도 이긴다.
+/// body 규칙은 `body:`로 시작해 `<html id="cwv">`인 페이지에서도 html에 N%가 걸리지 않는다 (TXZ-R1).
+/// 같은 id의 사이트 요소를 덮어쓰지 않도록 style 요소만 재사용한다 (TXZ-R3).
 func textSizeScript(percent: Int) -> String {
-    "(function(){var d=document.documentElement;if(!d)return;var s=document.getElementById('cwv-tsa');if(!s){s=document.createElement('style');s.id='cwv-tsa';d.appendChild(s);}"
-    + "s.textContent=':is(body,#cwv){-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}"
-    + ":is(body,#cwv) :is(*,#cwv),:is(body,#cwv) :is(*,#cwv)::before,:is(body,#cwv) :is(*,#cwv)::after{-webkit-text-size-adjust:inherit !important;text-size-adjust:inherit !important}';})();"
+    "(function(){var d=document.documentElement;if(!d)return;var s=document.querySelector('style#cwv-tsa');if(!s){s=document.createElement('style');s.id='cwv-tsa';d.appendChild(s);}"
+    + "s.textContent='body:is(*,#cwv){-webkit-text-size-adjust:\(percent)% !important;text-size-adjust:\(percent)% !important}"
+    + "body:is(*,#cwv)::before,body:is(*,#cwv)::after,body:is(*,#cwv) :is(*,#cwv),body:is(*,#cwv) :is(*,#cwv)::before,body:is(*,#cwv) :is(*,#cwv)::after"
+    + "{-webkit-text-size-adjust:inherit !important;text-size-adjust:inherit !important}';})();"
 }
 
 func customUserAgent(desktop: Bool) -> String? {
