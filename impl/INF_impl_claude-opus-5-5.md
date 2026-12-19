@@ -1,7 +1,7 @@
 # [INF] 구현 노트
 
 - 계획: plan/INF_plan_claude-opus-5-5.md
-- 구현 커밋: (커밋 후 기록) (리뷰 반영 커밋은 review/INF_refine_*.md)
+- 구현 커밋: 1392bea (리뷰 반영 커밋은 review/INF_refine_*.md)
 
 ## 아키텍처
 | 파일 | 변경 |
