@@ -9,6 +9,7 @@ private struct FabPress {
     let start = DispatchTime.now().uptimeNanoseconds
     var maxDisplacement: CGFloat = 0
     var triggeredLongPress = false
+    var released = false  // 터치가 끝났거나 취소됨: 다음 입력은 새 터치다 (FBT-R1)
 }
 
 struct BrowserView: View {
@@ -64,9 +65,10 @@ struct BrowserView: View {
             .onChange(of: live) { new in if new != .none { UISelectionFeedbackGenerator().selectionChanged() } }
             .onChange(of: active) { now in
                 guard !now, let start = press?.start else { return }
+                press?.released = true
                 // 정상 종료는 onEnded에서 처리할 시간을 주고, 취소된 터치만 정리한다.
                 DispatchQueue.main.async {
-                    if !active, press?.start == start { resetPress() }
+                    if press?.start == start { resetPress() }
                 }
             }
         }
@@ -75,7 +77,8 @@ struct BrowserView: View {
     }
 
     private func updatePress(_ translation: CGSize) {
-        if press == nil {
+        if press?.released != false {  // 새 터치. 취소된 터치가 아직 정리되지 않았으면 그 상태를 이어받지 않는다
+            longPressWork?.cancel()
             let newPress = FabPress()
             press = newPress
             toastTask?.cancel()
