@@ -1,5 +1,8 @@
 # [FBT] 플로팅 버튼 감도 5단계 설정 및 탭/길게 누르기 교체
 
+> **변경 기록**
+> - 2026-12-22 claude-opus-5-6: 구현 완료 반영 (거리 함수는 단계 인자로 교체, FBT-M3은 실기기 확인 전)
+
 ## 1. 목표
 - 플로팅 버튼의 상하좌우 조이스틱 감도를 지금(기본 0.3cm)보다 약간 무디게 조정해 새 기본값으로 삼고, 설정 화면에서 상황에 맞게 5단계(1=민감 ~ 5=둔감, 중간값 3=기본값)로 간편하게 바꿀 수 있게 한다.
 - 플로팅 버튼의 탭과 길게 누르기 동작을 서로 바꾼다: 한 번 탭하면 플로팅 메뉴를 열고, 길게 누르면 사이트 목록으로 이동한다.
@@ -34,7 +37,7 @@ BrowserView: 단계 -> cm 환산 -> joystickDistance(isPad:cm:), fabMoveDistance
 - 순수 함수:
   - `clampJoystickLevel(_ level: Int) -> Int`: 1...5 범위로 보정.
   - `joystickCm(forLevel level: Int) -> Double`: 보정된 단계의 cm 값 반환.
-  - 기존 `joystickDistance(isPad:cm:)`, `fabMoveDistance(isPad:cm:)`, `fabMargin(joystick:)`은 그대로 재사용하고, 기본 인자 `defaultJoystickCm`을 3단계 값으로 맞춘다 (또는 단계를 직접 받는 오버로드/호출을 제공).
+  - 기존 `joystickDistance(isPad:cm:)`, `fabMoveDistance(isPad:cm:)`, `fabMargin(joystick:)`은 그대로 재사용하고, 기본 인자 `defaultJoystickCm`을 3단계 값으로 맞춘다 (또는 단계를 직접 받는 오버로드/호출을 제공). -> 구현: `cm:` 인자를 `level:`로 교체.
 - 저장 방식(`FBT-Q3` 확정):
   - `@AppStorage("joystickLevel")` (1~5 정수, 기본 3, 기기별 저장, CSV 백업 제외). 기존 `joystickCm` 키는 사용하지 않고 모든 기기가 새 기본값(3단계, 0.45cm)으로 시작한다.
 
@@ -92,4 +95,4 @@ BrowserView: 단계 -> cm 환산 -> joystickDistance(isPad:cm:), fabMoveDistance
 | :--- | :--- | :--- |
 | FBT-M1 | 순수 로직 및 단위 테스트 | `build/test_site` 통과: 5단계 감도 보정/환산/여백 불변식, 탭=메뉴 / 길게 누르기=목록 판정 경계(8pt, 0.2초) |
 | FBT-M2 | 설정 UI 및 브라우저 동작 구현 | `xcodebuild` 시뮬레이터 빌드 성공, 설정 5단계 변경 시 즉시 반영, 탭=메뉴 / 길게 누르기=목록 및 VoiceOver 동작 확인 |
-| FBT-M3 | 실기기 확인 | 기본값(3단계) 체감 감도, 1~5단계 전환, 탭으로 메뉴 열기 및 길게 눌러 목록 복귀 확인 |
+| FBT-M3 | 실기기 확인 (사용자 확인 전) | 기본값(3단계) 체감 감도, 1~5단계 전환, 탭으로 메뉴 열기 및 길게 눌러 목록 복귀 확인 |

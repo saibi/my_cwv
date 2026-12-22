@@ -450,41 +450,25 @@ struct TestSite {
         assert(fa(-40, -61) == .zoomIn && fa(-70, -70) == .back && fa(70, 70) == .forward)  // 대각선: 더 많이 움직인 축, 같으면 가로
         assert(fa(179, 0) == .forward && fa(180, 0) == .move && fa(130, 130) == .move && fa(100, 100) == .forward)  // 모서리 이동 경계 (거리 기준)
         assert(fa(-180, 0) == .move && fa(0, -200) == .move)
-        assert(joystickDistance(isPad: true) == 16 && joystickDistance(isPad: false) == 18)  // 약 0.3cm
-        assert(fabMoveDistance(isPad: true) == 78 && fabMoveDistance(isPad: false) == 90)  // 약 1.5cm
-        assert(fabMoveDistance(isPad: false) > joystickDistance(isPad: false) * 3 && fabMoveDistance(isPad: true) > joystickDistance(isPad: true) * 3)  // 조이스틱 구간이 충분히 남는다
         assert(fabIsTap(maxDisplacement: 0) && fabIsTap(maxDisplacement: 7.9) && !fabIsTap(maxDisplacement: 8) && !fabIsTap(maxDisplacement: 200))  // 탭/끌기 구분 (끌었다 돌아온 경우는 최대 거리로 판단)
-        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 299_000_000) == .list)
-        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 300_000_000) == .menu)
-        assert(fabRelease(maxDisplacement: 0, heldForNanoseconds: 301_000_000) == .menu)
-        assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 200_000_000) == .drag)
+        // FBT: 탭 = 메뉴, 0.2초 이상 = 목록
+        assert(fabLongPressDelayNanoseconds == 200_000_000)
+        assert(fabRelease(maxDisplacement: 0, heldForNanoseconds: 0) == .menu)
+        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 199_999_999) == .menu)
+        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 200_000_000) == .list)
+        assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 100_000_000) == .drag)
         // 8pt 이상 끌었다가 원점에 놓으면 목록과 메뉴를 건너뛰고 조이스틱 동작도 없다.
         assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 1_000_000_000) == .drag && fa(0, 0) == .none)
-        // SNS: 조이스틱 감도 (cm 설정). 기본 0.3cm에서는 이전 상수와 같아야 한다
-        assert(clampJoystickCm(0.3) == 0.3 && clampJoystickCm(.nan) == 0.3 && clampJoystickCm(.infinity) == 0.3 && clampJoystickCm(-.infinity) == 0.3)
-        assert(clampJoystickCm(-5) == 0.2 && clampJoystickCm(0.1) == 0.2 && clampJoystickCm(9) == 1.0 && clampJoystickCm(1.0) == 1.0 && clampJoystickCm(0.2) == 0.2)
-        assert(clampJoystickCm(0.33) == 0.35 && clampJoystickCm(0.31) == 0.3 && clampJoystickCm(0.425) == 0.45)  // 0.05 단위
-        assert(joystickDistance(isPad: false, cm: 0.2) == 12 && joystickDistance(isPad: true, cm: 0.2) == 10)  // 가장 민감
-        assert(fabMoveDistance(isPad: false, cm: 0.2) == 60 && fabMoveDistance(isPad: true, cm: 0.2) == 52)
-        assert(joystickDistance(isPad: false, cm: 1.0) == 60 && joystickDistance(isPad: true, cm: 1.0) == 52)  // 가장 둔감
-        assert(fabMoveDistance(isPad: false, cm: 1.0) == 300 && fabMoveDistance(isPad: true, cm: 1.0) == 260)
-        assert(joystickDistance(isPad: false, cm: 0.4) == 24 && fabMoveDistance(isPad: false, cm: 0.4) == 120 && joystickDistance(isPad: true, cm: 0.4) == 21 && fabMoveDistance(isPad: true, cm: 0.4) == 104)  // 중간 눈금 값
-        assert(joystickCmStep == 0.05 && clampJoystickCm(0.3) == 0.3 && clampJoystickCm(0.35) == 0.35 && clampJoystickCm(0.95) == 0.95)  // 눈금 상수와 보정이 일치
-        assert(joystickDistance(isPad: false, cm: 0.6) == 36 && fabMoveDistance(isPad: false, cm: 0.6) == 180 && joystickDistance(isPad: false, cm: .nan) == 18)
-        for isPad in [false, true] {
-            var prev = 0.0
-            for i in 4...20 {  // 0.20 ... 1.00cm, 0.05 단위 전체
-                let cm = Double(i) / 20
-                let j = joystickDistance(isPad: isPad, cm: cm), mv = fabMoveDistance(isPad: isPad, cm: cm)
-                assert(j > fabTapSlop && j >= prev && abs(mv - 5 * j) <= 2.5)  // 탭 판정(8pt)보다 크고, 단조 증가, 이동은 약 5배
-                // 모든 눈금이 계획의 환산식(cm x 1cm당 pt, 이동은 5배)과 정확히 같다 (중간 눈금의 환산 오류를 잡는다, SNS-R3)
-                let perCm = isPad ? 52.0 : 60.0
-                assert(j == (Double(i) * perCm / 20).rounded() && mv == (Double(i) * 5 * perCm / 20).rounded())
-                let m = fabMargin(joystick: j)
-                // 여백은 버튼의 중심이 아닌 테두리에서 잰다. 지름과 무관하게 끝까지 조이스틱 거리가 남는다.
-                assert(m >= j && m >= 16)
-                prev = j
-            }
+        // FBT: 조이스틱 감도 5단계 (cm와 pt 값은 계획 FBT-Q1)
+        assert(joystickLevelKey == "joystickLevel" && defaultJoystickLevel == 3)
+        assert([Int.min, 0, 1, 3, 5, 6, Int.max].map(clampJoystickLevel) == [1, 1, 1, 3, 5, 5, 5])
+        assert((0...6).map(joystickCm(forLevel:)) == [0.25, 0.25, 0.35, 0.45, 0.55, 0.65, 0.65])
+        for (isPad, distances, moves) in [(false, [15.0, 21, 27, 33, 39], [75.0, 105, 135, 165, 195]),
+                                          (true, [13.0, 18, 23, 29, 34], [65.0, 91, 117, 143, 169])] {
+            assert((1...5).map { joystickDistance(isPad: isPad, level: $0) } == distances)
+            assert((1...5).map { fabMoveDistance(isPad: isPad, level: $0) } == moves)
+            assert(joystickDistance(isPad: isPad) == distances[2] && fabMoveDistance(isPad: isPad) == moves[2])  // 기본 3단계
+            assert(distances.allSatisfy { $0 > fabTapSlop && fabMargin(joystick: $0) >= $0 })  // 탭 판정보다 크고, 여백 안에서 끌 거리가 남는다
         }
         assert(fabMargin(joystick: 60) == 60 && fabMargin(joystick: 52) == 52)  // 거리가 길면 여백이 같이 늘고
         assert(fabMargin(joystick: 18) == 18 && fabMargin(joystick: 16) == 16 && fabMargin(joystick: 10) == 16)  // 기본 여백(16pt) 아래로는 줄지 않는다

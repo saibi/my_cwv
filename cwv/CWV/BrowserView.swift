@@ -8,7 +8,7 @@ private struct ExternalLink: Identifiable {
 private struct FabPress {
     let start = DispatchTime.now().uptimeNanoseconds
     var maxDisplacement: CGFloat = 0
-    var openedMenu = false
+    var triggeredLongPress = false
 }
 
 struct BrowserView: View {
@@ -22,26 +22,26 @@ struct BrowserView: View {
     @State private var external: ExternalLink?
 
     @AppStorage("fabCorner") private var corner = FabCorner.bottomTrailing
-    @AppStorage(joystickCmKey) private var joystickCm = defaultJoystickCm  // 옵션의 조이스틱 감도 (기기별, SNS)
+    @AppStorage(joystickLevelKey) private var joystickLevel = defaultJoystickLevel  // 설정의 조이스틱 감도 단계 (기기별, SNS/FBT)
     // 끄는 중의 이동량. @GestureState라 정상 종료뿐 아니라 시스템이 제스처를 취소해도 자동으로 0으로 돌아온다 (JOY-R2).
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drag = CGSize.zero
     @GestureState private var active = false  // 터치 중 (끝나거나 취소되면 false)
     @State private var press: FabPress?
-    @State private var menuWork: DispatchWorkItem?
+    @State private var longPressWork: DispatchWorkItem?
     @State private var showMenu = false
     @State private var toast: String?  // 놓은 뒤 결과 (1.2초)
     @State private var toastTask: DispatchWorkItem?
     private let fab: CGFloat = 64
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    /// 조이스틱 최소 이동(기본 약 0.3cm)과 모서리 이동 기준(그 5배). 옵션의 감도가 바뀌면 바로 반영된다.
-    private var joystick: Double { joystickDistance(isPad: isPad, cm: joystickCm) }
+    /// 조이스틱 최소 이동(기본 약 0.45cm)과 모서리 이동 기준(그 5배). 설정의 감도가 바뀌면 바로 반영된다.
+    private var joystick: Double { joystickDistance(isPad: isPad, level: joystickLevel) }
     /// 버튼은 화면 끝에서 조이스틱 거리 이상 안쪽에 둔다 (버튼 안 어디를 잡아도 끝쪽 방향으로 끌 거리가 남도록). 끝에 붙이면 뒤로/앞으로/글자 작게 중 일부가 안 된다 (JOY-R1, SNS-R1).
     private var margin: CGFloat { CGFloat(fabMargin(joystick: joystick)) }
 
     var body: some View {
         GeometryReader { g in
-            let live = press?.openedMenu == true ? .none : effective(drag, in: g.size)
+            let live = press?.triggeredLongPress == true ? .none : effective(drag, in: g.size)
             ZStack(alignment: alignment) {
                 WebView(site: site, onExternal: { external = ExternalLink(url: $0) }, onBack: onSwipe ?? onClose,
                         onTitle: { store.setPageTitle(site.id, $0) }, paneSwipe: paneSwipe)
@@ -56,7 +56,7 @@ struct BrowserView: View {
                         .onChanged { updatePress($0.translation) }
                         .onEnded { endPress($0.translation, in: g.size) })
                     .padding(margin)
-                    .offset(press?.openedMenu == false && (press?.maxDisplacement ?? 0) >= fabTapSlop ? drag : .zero)
+                    .offset(press?.triggeredLongPress == false && (press?.maxDisplacement ?? 0) >= fabTapSlop ? drag : .zero)
             }
             .coordinateSpace(name: "browser")
             // 말풍선은 손가락/버튼에 가리지 않게 웹 영역의 가로 중앙, 버튼의 반대쪽(위/아래) 끝에 둔다 (화면 밖으로 나가지 않음, JOY-R3).
@@ -83,27 +83,27 @@ struct BrowserView: View {
             let work = DispatchWorkItem {
                 guard active, press?.start == newPress.start,
                       let distance = press?.maxDisplacement, fabIsTap(maxDisplacement: distance) else { return }
-                press?.openedMenu = true
-                showMenu = true
+                press?.triggeredLongPress = true  // 뒤이은 이동과 손 떼기는 무시한다
+                longPressToList()
             }
-            menuWork = work
-            let deadline = DispatchTime(uptimeNanoseconds: newPress.start + fabMenuDelayNanoseconds)
+            longPressWork = work
+            let deadline = DispatchTime(uptimeNanoseconds: newPress.start + fabLongPressDelayNanoseconds)
             DispatchQueue.main.asyncAfter(deadline: deadline, execute: work)
         }
-        guard press?.openedMenu == false, let distance = press?.maxDisplacement else { return }
+        guard press?.triggeredLongPress == false, let distance = press?.maxDisplacement else { return }
         let maximum = max(distance, hypot(translation.width, translation.height))
         press?.maxDisplacement = maximum
-        if !fabIsTap(maxDisplacement: maximum) { menuWork?.cancel() }
+        if !fabIsTap(maxDisplacement: maximum) { longPressWork?.cancel() }
     }
 
     private func endPress(_ translation: CGSize, in size: CGSize) {
         let completed = press
         resetPress()
-        guard let completed, !completed.openedMenu else { return }
+        guard let completed, !completed.triggeredLongPress else { return }
         let maximum = max(completed.maxDisplacement, hypot(translation.width, translation.height))
         let elapsed = DispatchTime.now().uptimeNanoseconds - completed.start
         switch fabRelease(maxDisplacement: maximum, heldForNanoseconds: elapsed) {
-        case .list: (onListTap ?? onClose)()
+        case .list: longPressToList()  // 예약이 실행되기 전에 손을 뗀 경우
         case .menu: showMenu = true
         case .drag:
             switch effective(translation, in: size) {
@@ -120,9 +120,15 @@ struct BrowserView: View {
         }
     }
 
+    /// 길게 누르기: 손을 떼기 전에 바로 목록으로 (FBT-Q4).
+    private func longPressToList() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        (onListTap ?? onClose)()
+    }
+
     private func resetPress() {
-        menuWork?.cancel()
-        menuWork = nil
+        longPressWork?.cancel()
+        longPressWork = nil
         press = nil
     }
 
@@ -132,7 +138,7 @@ struct BrowserView: View {
     }
 
     private func action(_ t: CGSize, move: Double? = nil) -> FabAction {
-        fabAction(dx: t.width, dy: t.height, joystick: joystick, move: move ?? fabMoveDistance(isPad: isPad, cm: joystickCm))
+        fabAction(dx: t.width, dy: t.height, joystick: joystick, move: move ?? fabMoveDistance(isPad: isPad, level: joystickLevel))
     }
 
     /// 모서리 이동 거리 이상 끌었어도 가장 가까운 모서리가 지금 모서리면 이동할 곳이 없으므로 방향 동작(뒤로/앞으로/크기)으로 본다.
@@ -237,13 +243,13 @@ struct BrowserView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("목록으로")
+        .accessibilityLabel("플로팅 메뉴")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { (onListTap ?? onClose)() }
-        .accessibilityAction(named: Text("플로팅 메뉴 열기")) { showMenu = true }
+        .accessibilityAction { showMenu = true }
+        .accessibilityAction(named: Text("목록으로")) { (onListTap ?? onClose)() }
     }
 
-    /// 길게 누르면 뜨는 메뉴.
+    /// 탭하면 뜨는 메뉴.
     private var menuContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             menuItem("A+  크게") { store.setZoom(site.id, site.zoom + 0.1) }

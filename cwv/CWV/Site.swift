@@ -418,41 +418,42 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
-let fabMenuDelayNanoseconds: UInt64 = 300_000_000
+/// 제자리에서 이 시간 이상 누르면 길게 누르기 (FBT-Q4).
+let fabLongPressDelayNanoseconds: UInt64 = 200_000_000
 
 enum FabRelease { case list, menu, drag }
 
+/// 탭 = 메뉴, 길게 누르기 = 목록 (FBT).
 func fabRelease(maxDisplacement: Double, heldForNanoseconds: UInt64) -> FabRelease {
     guard fabIsTap(maxDisplacement: maxDisplacement) else { return .drag }
-    return heldForNanoseconds >= fabMenuDelayNanoseconds ? .menu : .list
+    return heldForNanoseconds >= fabLongPressDelayNanoseconds ? .list : .menu
 }
 
-// MARK: - 조이스틱 감도 (SNS)
+// MARK: - 조이스틱 감도 (SNS, FBT)
 
-/// 옵션의 "조이스틱 감도": 조이스틱이 동작하는 최소 이동 거리(cm). 기기별 UserDefaults에 저장하고 CSV 백업에는 넣지 않는다.
-let joystickCmKey = "joystickCm"
-let joystickCmRange = 0.2...1.0
-let joystickCmStep = 0.05
-let defaultJoystickCm = 0.3
+/// 설정의 "조이스틱 감도" 단계 (1=민감 ... 5=둔감). 기기별 UserDefaults에 저장하고 CSV 백업에는 넣지 않는다.
+/// 예전 키 joystickCm은 읽지 않는다: 모든 기기가 새 기본값으로 시작한다 (FBT-Q3).
+let joystickLevelKey = "joystickLevel"
+let defaultJoystickLevel = 3
+/// 단계별로 조이스틱이 동작하는 최소 이동 거리(cm) (FBT-Q1).
+let joystickLevelCm = [0.25, 0.35, 0.45, 0.55, 0.65]
 
 /// 1cm에 해당하는 pt. 기기 화면 밀도 기준 근사값 (iPhone 약 60pt, iPad 약 52pt).
 func joystickPtPerCm(isPad: Bool) -> Double { isPad ? 52 : 60 }
 
-/// 저장된 감도를 안전한 값으로: NaN/무한대는 기본값, 범위로 자르고 0.05cm 단위로 맞춘다 (읽을 때마다 거친다).
-func clampJoystickCm(_ cm: Double) -> Double {
-    guard cm.isFinite else { return defaultJoystickCm }
-    let n = 1 / joystickCmStep  // 20: 곱하고 나누는 방식이라 0.3 같은 값이 정확히 유지된다 (step을 곱하면 0.30000000000000004가 된다)
-    return (min(max(cm, joystickCmRange.lowerBound), joystickCmRange.upperBound) * n).rounded() / n
+/// 저장된 단계를 1...5로 자른다 (읽을 때마다 거친다).
+func clampJoystickLevel(_ level: Int) -> Int { min(max(level, 1), joystickLevelCm.count) }
+
+func joystickCm(forLevel level: Int) -> Double { joystickLevelCm[clampJoystickLevel(level) - 1] }
+
+/// 조이스틱이 동작하는 최소 이동 거리(pt). 기본 3단계(0.45cm)에서 iPhone 27pt, iPad 23pt.
+func joystickDistance(isPad: Bool, level: Int = defaultJoystickLevel) -> Double {
+    (joystickCm(forLevel: level) * joystickPtPerCm(isPad: isPad)).rounded()
 }
 
-/// 조이스틱이 동작하는 최소 이동 거리(pt). 기본 0.3cm에서 iPhone 18pt, iPad 16pt.
-func joystickDistance(isPad: Bool, cm: Double = defaultJoystickCm) -> Double {
-    (clampJoystickCm(cm) * joystickPtPerCm(isPad: isPad)).rounded()
-}
-
-/// 이 거리 이상 끌면 버튼 모서리 이동으로 본다: 감도의 5배. 기본에서 약 1.5cm (iPhone 90pt, iPad 78pt).
-func fabMoveDistance(isPad: Bool, cm: Double = defaultJoystickCm) -> Double {
-    (clampJoystickCm(cm) * 5 * joystickPtPerCm(isPad: isPad)).rounded()
+/// 이 거리 이상 끌면 버튼 모서리 이동으로 본다: 감도의 5배. 기본에서 약 2.25cm (iPhone 135pt, iPad 117pt).
+func fabMoveDistance(isPad: Bool, level: Int = defaultJoystickLevel) -> Double {
+    (joystickCm(forLevel: level) * 5 * joystickPtPerCm(isPad: isPad)).rounded()
 }
 
 /// 버튼을 웹 영역 가장자리에서 띄우는 여백 = 조이스틱 거리 (기본 여백 16pt 아래로는 줄이지 않는다).

@@ -10,7 +10,11 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SidebarKey.side) private var side = SidebarSide.leading
     @AppStorage(SidebarKey.width) private var sidebarWidth = sidebarDefaultWidth
-    @AppStorage(joystickCmKey) private var joystickCm = defaultJoystickCm
+    @AppStorage(joystickLevelKey) private var joystickLevel = defaultJoystickLevel
+
+    private var joystickText: String {
+        "\(clampJoystickLevel(joystickLevel))단계 (\(String(format: "%.2f", joystickCm(forLevel: joystickLevel)))cm)"
+    }
 
     var body: some View {
         CompatNavigation {
@@ -23,19 +27,20 @@ struct SettingsView: View {
                         HStack {
                             Text("감도")
                             Spacer()
-                            Text(String(format: "%.2fcm", clampJoystickCm(joystickCm))).monospacedDigit().foregroundStyle(.secondary)
+                            Text(joystickText).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        Slider(value: Binding(get: { clampJoystickCm(joystickCm) }, set: { joystickCm = clampJoystickCm($0) }),
-                               in: joystickCmRange, step: joystickCmStep) {
+                        Slider(value: Binding(get: { Double(clampJoystickLevel(joystickLevel)) }, set: { joystickLevel = clampJoystickLevel(Int($0.rounded())) }),
+                               in: 1...Double(joystickLevelCm.count), step: 1) {
                             Text("조이스틱 감도")
                         } minimumValueLabel: {
                             Text("민감").font(.caption)
                         } maximumValueLabel: {
                             Text("둔감").font(.caption)
                         }
+                        .accessibilityValue(joystickText)
                     }
-                    Button("기본값으로 (\(String(format: "%.1f", defaultJoystickCm))cm)") { joystickCm = defaultJoystickCm }
-                        .disabled(clampJoystickCm(joystickCm) == defaultJoystickCm)
+                    Button("기본값으로 (\(defaultJoystickLevel)단계)") { joystickLevel = defaultJoystickLevel }
+                        .disabled(clampJoystickLevel(joystickLevel) == defaultJoystickLevel)
                 }
                 if UIDevice.current.userInterfaceIdiom == .pad {
                     Section(header: Text("iPad 분할 화면"), footer: Text("넓은 화면에서 목록과 사이트를 같이 보입니다. 너비는 목록과 사이트 사이의 경계를 끌어서 바꿉니다.")) {
