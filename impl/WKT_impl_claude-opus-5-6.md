@@ -1,7 +1,7 @@
 # [WKT] 구현 노트
 
 - 계획: plan/WKT_plan_claude-opus-5-6.md
-- 구현 커밋: (커밋 후 기재)
+- 구현 커밋: e3ae0e3 (main에서 직접 구현. 리뷰 반영은 review/WKT_refine_*.md)
 
 ## 아키텍처
 | 파일 | 역할 |
