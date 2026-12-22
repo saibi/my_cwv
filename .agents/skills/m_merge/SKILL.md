@@ -22,7 +22,7 @@ description: "구현이 끝난 계획 <ID>의 브랜치를 main에 squash 병합
    ```
    for c in $(git log --format=%H --grep '(<ID>)' main); do git diff --quiet "$c" <ID> && echo "$c"; done
    ```
-2. **main을 브랜치로 병합**: `$WT`에서 `git merge --no-edit main`. 충돌하면 아래 "충돌 해결"대로 풀고 `git commit --no-edit`로 커밋한다. 이 단계와 3의 브랜치 커밋은 squash로 사라지므로 메시지 형식을 맞추지 않아도 된다.
+2. **main을 브랜치로 병합**: `$WT`에서 `git merge --no-edit main`. 충돌하면 아래 "충돌 해결"대로 풀고 `git add <파일>` 후 `git commit --no-edit`로 커밋한다. 이 단계와 3의 브랜치 커밋은 squash로 사라지므로 메시지 형식을 맞추지 않아도 된다.
    - 병합 뒤 `git diff --quiet main <ID>`가 성공하면 (내용이 같음) 병합할 변경이 없는 것이므로 5로 간다 (비교 대상은 `main`).
 3. **버전과 재검증** (`$WT`):
    - **버전**: `git log --full-history --reverse -p main..<ID> -- cwv/Version.xcconfig`에 이 브랜치가 버전을 올린 커밋이 있으면, 첫 커밋의 `A -> B`로 종류(minor/patch)를 판단한다. main의 현재 버전(`git show main:cwv/Version.xcconfig`)을 그 종류로 한 번 올린 값이 이 브랜치의 버전이어야 한다. 다르면 고치고, 계획 1절의 `버전: A -> B`를 새 값으로 바꾸며 원래 값과 이유를 괄호로 남긴다. **git 충돌이 없었어도 확인한다** (둘이 같은 값으로 올리면 충돌 없이 하나가 누락된다). 어느 쪽이든 사용자가 직접 지정한 버전이면 적용 전에 묻는다. 버전을 올린 커밋이 없으면 main과 같아야 한다.
@@ -49,7 +49,7 @@ description: "구현이 끝난 계획 <ID>의 브랜치를 main에 squash 병합
 
 ## 충돌 해결
 - 충돌 파일은 `git diff --name-only --diff-filter=U`로 본다. 병합이 실패했는데 목록이 비었으면 `rerere`가 예전 해결을 자동 적용하고 스테이징한 것이다. `git diff --cached HEAD`로 결과를 확인한 뒤 커밋한다.
-- `plan/README.md`: main의 행을 모두 그대로 두고 이 계획의 행을 표 끝에 둔다.
+- `plan/README.md`: main의 행을 모두 그대로 두고 이 계획의 행만 반영한다. main에 같은 ID의 행이 있으면 (`m_idea`에서 시작한 계획이나 재작업) **그 자리에서** 이 계획의 내용으로 바꾸고, 없으면 표 끝에 둔다.
 - `cwv/Version.xcconfig`: 우선 main의 값으로 풀고, 3에서 다시 계산한다.
 - 그 밖의 코드와 문서: `git log --oneline <ID>..main -- <파일>`로 상대 변경의 계획 ID를 찾아 그 계획과 구현 노트를 읽고, **양쪽 의도를 모두 살려** 합친다. `-X ours/theirs`나 한쪽 파일 통째 선택으로 넘기지 않는다.
 - 두 계획의 의도가 서로 모순되어 둘 다 살릴 수 없으면 선택지 2~3개와 추천안(이유 포함)으로 사용자에게 **한 번에 하나씩** 묻는다.

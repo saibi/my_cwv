@@ -5,5 +5,5 @@
 Safari "홈 화면에 추가" 웹 앱에는 글자 크기 조절이 없고, 사이트가 iframe과 프록시를 막아 감쌀 수도 없어서 만들었습니다.
 
 - 앱 코드와 사용법: [cwv/README.md](cwv/README.md)
-- 계획/구현/리뷰 기록: `plan/`, `impl/`, `review/`
+- 아이디어/계획/구현/리뷰 기록: `idea/`, `plan/`, `impl/`, `review/`
 - 에이전트(Claude Code 등) 작업 규칙: [AGENTS.md](AGENTS.md)

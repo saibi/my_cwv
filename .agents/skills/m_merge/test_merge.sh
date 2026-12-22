@@ -1,16 +1,16 @@
 #!/bin/sh
-# m_merge와 AGENTS.md "워크트리"에 적힌 명령을 문서에서 그대로 꺼내 임시 저장소에서 확인한다 (WKT).
+# m_merge, m_idea와 AGENTS.md "워크트리"에 적힌 명령을 문서에서 그대로 꺼내 임시 저장소에서 확인한다 (WKT, IDA).
 # 사용: sh .agents/skills/m_merge/test_merge.sh
 set -eu
 cd "$(dirname "$0")/../../.."
-SKILL="$PWD/.agents/skills/m_merge/SKILL.md"; RULES="$PWD/AGENTS.md"
+SKILL="$PWD/.agents/skills/m_merge/SKILL.md"; RULES="$PWD/AGENTS.md"; IDEA="$PWD/.agents/skills/m_idea/SKILL.md"
 T=$(cd "$(mktemp -d)" && pwd -P); trap 'command rm -rf "$T"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
-# 문서에서 $2가 들어 있는 코드 블록을 꺼내 <ID>, <메시지 파일>을 채운다
+# 문서에서 $2가 들어 있는 코드 블록을 꺼내 <ID>, <메시지 파일>, <파일>을 채운다
 block() {
   awk -v key="$2" '/^ *```/ { if (on && index(buf, key)) printf "%s", buf; on = !on; buf = ""; next } on { buf = buf $0 "\n" }' "$1" \
-    | sed -e "s/<ID>/$3/g" -e "s|<메시지 파일>|$T/msg|g"
+    | sed -e "s/<ID>/$3/g" -e "s|<메시지 파일>|$T/msg|g" -e "s/<파일>/$3_idea_x.md/g"
 }
 run() { block "$1" "$2" "$3" > "$T/cmd"; [ -s "$T/cmd" ] || fail "문서에 코드 블록이 없음: $2"; ROOT="$T/r" WT="$T/r/.worktree/$3" sh "$T/cmd" 2>&1; }
 check() { run "$RULES" show-toplevel "$1"; }
@@ -54,4 +54,10 @@ git switch -q main
 plan DDD; [ -z "$(git -C .worktree/DDD ls-files -ci --exclude-standard)" ] || fail "ls-files 오탐"
 echo x > .worktree/DDD/priv; git -C .worktree/DDD add -f priv
 [ "$(git -C .worktree/DDD ls-files -ci --exclude-standard)" = priv ] || fail "커밋된 개인 파일을 못 찾음"
+# m_idea의 커밋은 자기 파일 둘만 넣고 루트의 다른 스테이징은 그대로 둔다 (IDA)
+mkdir -p idea plan; echo row > plan/README.md; git add plan; git commit -qm index -- plan/README.md
+staged=$(git diff --cached); echo doc > idea/EEE_idea_x.md; echo EEE >> plan/README.md; echo "docs: add EEE idea for x" > "$T/msg"
+run "$IDEA" "git add idea/" EEE >/dev/null || fail "m_idea 커밋"
+[ "$(git show --format= --name-only main | xargs)" = "idea/EEE_idea_x.md plan/README.md" ] || fail "m_idea 커밋에 다른 파일이 섞임"
+[ -n "$staged" ] && [ "$(git diff --cached)" = "$staged" ] || fail "m_idea가 루트의 스테이징을 바꿈"
 echo "test_merge: OK"
