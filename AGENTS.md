@@ -2,7 +2,7 @@
 
 ## 프로젝트: CWV (커뮤니티 웹 모아보기)
 - 자주 가는 커뮤니티 사이트를 모아 보고 사이트별 글자 크기를 조절하는 개인용 iOS 앱 (SwiftUI + WKWebView). 앱 코드는 `cwv/`에 있다.
-- 자체 검증: `swiftc -parse-as-library cwv/CWV/Site.swift cwv/CWV/SiteStore.swift cwv/test_site.swift -o build/test_site && build/test_site`
+- 자체 검증: `mkdir -p build && swiftc -parse-as-library cwv/CWV/Site.swift cwv/CWV/SiteStore.swift cwv/test_site.swift -o build/test_site && build/test_site`
 - 시뮬레이터 빌드: `xcodebuild -project cwv/CWV.xcodeproj -scheme CWV -sdk iphonesimulator -configuration Debug -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build`
 - 실기기 설치와 7일 재설치는 `cwv/README.md`를 따른다.
 - **public 저장소다. 커밋하지 않는다**: 개발자 Team ID(`DEVELOPMENT_TEAM`, Xcode가 `project.pbxproj`에 넣는다), 인증서/프로비저닝 프로파일(`.p12`, `.mobileprovision`), API 키, 기기 UDID/시리얼, 개인 이메일. 커밋 작성자 이메일은 GitHub noreply 주소를 쓴다.
@@ -15,17 +15,40 @@ Claude Code, Codex, Antigravity(agy) 공통 지침입니다.
 - 사용자 결정이 필요하면 선택지 2~3개와 추천안(이유 포함)을 주고 **한 번에 하나씩** 묻는다.
 
 ## 개발 워크플로
-기능마다 영문 대문자 3자 ID(예: `ABC`)를 붙이고 계획 -> 구현 -> 교차리뷰 순으로 진행한다.
+기능마다 영문 대문자 3자 ID(예: `ABC`)를 붙이고 계획 -> 구현 -> 교차리뷰 -> 병합 순으로 진행한다. 계획부터 병합 전까지의 작업은 모두 그 계획의 워크트리에서 한다 (아래 "워크트리").
 
 | 단계 | 스킬 | 산출물 |
 | :--- | :--- | :--- |
 | 계획 | `m_plan <요청 내용 또는 파일>` | `plan/<ID>_plan_<에이전트>-<모델>.md`, `plan/README.md`(인덱스) |
 | 구현 | `m_impl <ID> [--review <claude\|codex\|agy>]` | 코드, `impl/<ID>_impl_<에이전트>-<모델>.md` |
 | 교차리뷰/개선 | `m_review <ID> <claude\|codex\|agy> [모델]` | `review/<ID>_review_<에이전트>-<모델>.md`(리뷰어), `review/<ID>_refine_<에이전트>-<모델>.md` |
+| 병합/정리 | `m_merge <ID>` | main의 squash 커밋 하나, 워크트리와 브랜치 삭제 |
 
 - 호출: Claude Code/agy는 `/m_plan`, Codex는 `$m_plan`.
 - 스킬 원본은 `.agents/skills/`에 있다 (`.claude/skills`는 그 폴더를 가리키는 심볼릭 링크). 수정은 원본에서 한다.
-- 진행 중인 계획과 상태는 `plan/README.md`에서 확인한다.
+- 병합된 계획과 상태는 main의 `plan/README.md`에서, 병합 전인 계획은 `git worktree list`에서 확인한다.
+
+### 워크트리
+계획마다 브랜치 `<ID>`와 워크트리 `.worktree/<ID>`(git 제외)를 하나씩 쓴다. 루트 디렉토리는 main을 체크아웃한 채로 두어 다른 작업에 쓴다. 스킬은 어느 세션, 어느 에이전트에서 실행하든 먼저 아래 방법으로 워크트리를 찾는다.
+```
+ROOT=$(git worktree list --porcelain | sed -n '1s/^worktree //p')   # 워크트리 안에서 실행해도 루트가 나온다
+WT="$ROOT/.worktree/<ID>"
+```
+
+| 상태 (위에서부터 확인) | 처리 |
+| :--- | :--- |
+| `$WT` 폴더가 있음 | 그대로 쓴다 |
+| 브랜치 `<ID>`만 있음 (`git branch --list <ID>`) | `git worktree prune && git worktree add "$WT" <ID>` |
+| 브랜치도 없고 main에 `plan/<ID>_plan_*.md`가 있음 (병합된 계획의 재작업/재리뷰) | `git worktree add -b <ID> "$WT" main` |
+| 아무것도 없음 | `m_plan`을 먼저 하라고 안내하고 멈춘다 |
+
+- 워크트리를 새로 만들었으면 git 제외 개인 파일을 복사한다. `default_page.csv`가 없으면 앱의 기본 목록이 Google 하나가 된다.
+  ```
+  for f in cwv/CWV/default_page.csv cwv/sreinstall.sh; do [ ! -f "$ROOT/$f" ] || cp "$ROOT/$f" "$WT/$f"; done
+  ```
+- 찾은 뒤에는 모든 명령을 `$WT`에서 실행하고, 파일도 `$WT` 아래의 것만 읽고 고친다 (루트의 같은 이름 파일과 혼동하지 않는다). 셸 변수와 현재 디렉토리는 명령 호출 사이에 유지되지 않을 수 있으니 필요하면 다시 정한다.
+- `cwv/auto_reinstall.sh --install-agent`는 루트에서만 실행한다. LaunchAgent에 절대 경로가 등록되어, 워크트리에서 등록하면 정리한 뒤 자동 재설치가 깨진다.
+- 계획 ID가 없는 작은 수정은 지금처럼 루트의 main에서 바로 한다.
 
 ### 문서 작성자 표기
 - 파일명의 `<에이전트>-<모델>`은 그 문서를 처음 만든 에이전트다. 에이전트는 `claude` / `codex` / `agy`, 모델은 모델 ID를 그대로 쓴다. 모델 ID가 에이전트 이름으로 시작하면 한 번만 쓴다.
@@ -49,6 +72,7 @@ Claude Code, Codex, Antigravity(agy) 공통 지침입니다.
 | 버그 수정인지 개선인지 애매함 | **사용자에게 묻는다** (선택지 + 추천안, 한 번에 하나) |
 
 - 계획에 적힌 `A -> B`는 계획 시점의 값이다. 구현 직전에 현재 `MARKETING_VERSION`이 A와 다르면(그 사이 다른 변경이 올렸음) 현재 버전 기준으로 다시 계산해 계획과 구현 노트에 기록한다 (계획 둘이 같은 B를 적어도 두 번째가 올라가도록, 이미 올라간 버전으로 되돌리지 않도록). 그 사이 사용자가 직접 지정한 버전이 있었다면 적용 전에 사용자에게 확인한다.
+- 병렬 계획 둘이 같은 값으로 올리면 git 충돌 없이 합쳐져 한 번이 누락된다. 그래서 `m_merge`가 병합할 때 main의 현재 버전 기준으로 다시 계산한다.
 - 버전 변경은 그 기능/수정과 같은 커밋에 넣는다 (버전만 바꾸는 커밋을 따로 만들지 않는다).
 - `m_review` 교차리뷰 반영은 같은 기능의 완성 과정이라 버전을 올리지 않는다. 나중에 쓰던 버전의 버그를 고치면 patch다.
 - 문서(plan/impl/review)만 바뀌고 앱 동작이 그대로면 올리지 않는다.
@@ -69,7 +93,7 @@ Claude Code, Codex, Antigravity(agy) 공통 지침입니다.
   | 박스 그리기 문자(U+2500 등) | `+` `-` `\|` |
 - 커밋 전 검사 (출력이 없어야 한다. 위 데이터 예외는 직접 판단):
   ```
-  git grep -nP '[\x{00B7}\x{2000}-\x{2BFF}\x{FE0F}\x{1F000}-\x{1FFFF}]'
+  git grep -nIP '[\x{00B7}\x{2000}-\x{2BFF}\x{FE0F}\x{1F000}-\x{1FFFF}]'
   ```
 
 ## 코드 원칙
