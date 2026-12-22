@@ -1,7 +1,7 @@
 # [FBT] 구현 노트
 
 - 계획: plan/FBT_plan_agy-gemini-4-neon-medium.md
-- 구현 커밋: HASH (리뷰 반영 커밋은 review/FBT_refine_*.md)
+- 구현 커밋: b088806 (리뷰 반영 커밋은 review/FBT_refine_*.md)
 
 ## 아키텍처
 | 파일 | 변경 |
