@@ -42,6 +42,10 @@ WT="$ROOT/.worktree/<ID>"
 | 브랜치도 없고 main에 `plan/<ID>_plan_*.md`가 있음 (병합된 계획의 재작업/재리뷰) | `git worktree add -b <ID> "$WT" main` |
 | 아무것도 없음 | `m_plan`을 먼저 하라고 안내하고 멈춘다 |
 
+- 찾거나 만든 뒤 아래가 성공하는지 확인한다. 실패하면 (다른 브랜치로 바뀌었거나, git 연결이 끊겨 명령이 루트의 main에서 실행되는 폴더) 아무것도 고치지 말고 상황을 알린다.
+  ```
+  [ "$(git -C "$WT" rev-parse --show-toplevel)" = "$WT" ] && [ "$(git -C "$WT" branch --show-current)" = "<ID>" ]
+  ```
 - 워크트리를 새로 만들었으면 git 제외 개인 파일을 복사한다. `default_page.csv`가 없으면 앱의 기본 목록이 Google 하나가 된다.
   ```
   for f in cwv/CWV/default_page.csv cwv/sreinstall.sh; do [ ! -f "$ROOT/$f" ] || cp "$ROOT/$f" "$WT/$f"; done

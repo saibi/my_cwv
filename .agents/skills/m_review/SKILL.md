@@ -14,16 +14,17 @@ description: "구현된 계획 <ID>를 다른 에이전트 CLI(claude, codex, ag
 
 ## 절차
 0. **워크트리 찾기**: `AGENTS.md`의 "워크트리" 절차로 `$WT`를 찾고, 이후 모든 단계를 그 안에서 한다.
-1. **리뷰 대상 고정**: 커밋되지 않은 변경이 있으면 커밋할지 먼저 묻는다. 구현 노트에서 구현 커밋 해시를 확인한다. `git merge-base --is-ancestor <해시> HEAD`가 실패하면 squash 병합된 계획이므로 `git log --grep '(<ID>)' main`으로 찾은 커밋을 대상으로 한다.
+1. **리뷰 대상 고정**: 커밋되지 않은 변경이 있으면 커밋할지 먼저 묻는다. 구현 노트에서 구현 커밋 해시를 확인한다. `git merge-base --is-ancestor <해시> HEAD`가 실패하면 squash 병합된 계획이므로 `git log --format='%h %s' main | grep '(<ID>)$'`로 찾은 커밋을 대상으로 한다. 재작업으로 여러 개면 모두 `{COMMIT}`에 적는다.
 2. **모델 이름 확인** (파일명에 쓴다):
    - codex: 지정한 모델, 없으면 `~/.codex/config.toml`의 `model`
    - claude: JSON 출력의 `modelUsage` 키
    - agy: 지정한 모델, 없으면 `~/.gemini/settings.json`의 `model`, 그것도 없으면 `default`
-3. **리뷰어 실행**: `review_prompt.md`(이 스킬 폴더)의 `{ID}`, `{PLAN}`, `{IMPL}`(실제 파일 경로), `{COMMIT}`, `{REVIEWER}`를 채워 워크트리 밖의 임시 파일(`prompt.txt`)로 만들고, 리뷰어를 **`$WT`에서** 실행해 결과를 `review/<ID>_review_<에이전트>-<모델>.md`로 저장한다.
-   - codex: `codex exec --sandbox read-only --ephemeral [-m <모델>] -o review/<파일> - < prompt.txt`
-   - claude: `claude -p --tools "Read,Grep,Glob" --output-format json [--model <모델>] < prompt.txt` -> JSON의 `result`를 저장
-   - agy: `agy --sandbox --mode plan --output-format json [--model <모델>] -p "$(cat prompt.txt)" < /dev/null` -> JSON의 `response`를 저장
+3. **리뷰어 실행**: `review_prompt.md`(이 스킬 폴더)의 `{ID}`, `{PLAN}`, `{IMPL}`(실제 파일 경로), `{COMMIT}`, `{REVIEWER}`를 채워 워크트리 밖의 임시 파일(`mktemp`, 아래 `$PROMPT`는 그 절대 경로)로 만들고, 리뷰어를 **`$WT`에서** 실행해 결과를 `review/<ID>_review_<에이전트>-<모델>.md`로 저장한다.
+   - codex: `codex exec --sandbox read-only --ephemeral [-m <모델>] -o review/<파일> - < "$PROMPT"`
+   - claude: `claude -p --tools "Read,Grep,Glob" --output-format json [--model <모델>] < "$PROMPT"` -> JSON의 `result`를 저장
+   - agy: `agy --sandbox --mode plan --output-format json [--model <모델>] -p "$(cat "$PROMPT")" < /dev/null` -> JSON의 `response`를 저장
    - 리뷰는 5~15분 걸린다. 백그라운드로 실행하거나 긴 timeout을 준다. stdin은 반드시 파일이나 `/dev/null`로 연결한다 (연결하지 않으면 codex는 입력을 기다리며 멈춘다).
+   - 종료 코드가 0이고 결과 본문에 `# [<ID>] 교차리뷰` 제목과 `## 지적사항`이 있어야 리뷰가 된 것이다. 비었거나 없으면 (로그인 만료, agy의 헤드리스 권한 거부 등) 리뷰노트로 남기지 말고 원인을 보고한다.
    - 끝나면 `git status`로 리뷰어가 파일을 바꾸지 않았는지 확인한다.
 4. **지적사항 검증**: 각 항목을 코드에서 직접 확인하고, 가능하면 재현한다. 판단은 `타당` / `일부 타당` / `기각(이유)`.
 5. **개선**:
