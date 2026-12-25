@@ -451,23 +451,24 @@ struct TestSite {
         assert(fa(179, 0) == .forward && fa(180, 0) == .move && fa(130, 130) == .move && fa(100, 100) == .forward)  // 모서리 이동 경계 (거리 기준)
         assert(fa(-180, 0) == .move && fa(0, -200) == .move)
         assert(fabIsTap(maxDisplacement: 0) && fabIsTap(maxDisplacement: 7.9) && !fabIsTap(maxDisplacement: 8) && !fabIsTap(maxDisplacement: 200))  // 탭/끌기 구분 (끌었다 돌아온 경우는 최대 거리로 판단)
-        // FBT: 탭 = 메뉴, 0.2초 이상 = 목록
-        assert(fabLongPressDelayNanoseconds == 200_000_000)
+        // FBT: 탭 = 메뉴, 기본 시간(0.18초, LPD-Q1) 이상 = 목록
+        assert(fabLongPressDelayNanoseconds == 180_000_000)
         assert(fabRelease(maxDisplacement: 0, heldForNanoseconds: 0) == .menu)
-        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 199_999_999) == .menu)
-        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 200_000_000) == .list)
+        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 179_999_999) == .menu)
+        assert(fabRelease(maxDisplacement: 7.9, heldForNanoseconds: 180_000_000) == .list)
         assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 100_000_000) == .drag)
         // 8pt 이상 끌었다가 원점에 놓으면 목록과 메뉴를 건너뛰고 조이스틱 동작도 없다.
         assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 1_000_000_000) == .drag && fa(0, 0) == .none)
-        // FBP: 길게 누름 시간 5단계 (0.10 ~ 0.30초, 기본 3단계 = 0.20초) 및 누름 동작 프리셋
-        assert(fabLongPressLevelKey == "fabLongPressLevel" && defaultFabLongPressLevel == 3)
+        // LPD: 길게 누름 시간 9단계 (0.06 ~ 0.30초, 기본 5단계 = 0.18초), FBP: 누름 동작 프리셋
+        assert(fabLongPressLevelKey == "fabLongPressLevel9" && defaultFabLongPressLevel == 5)
         assert(fabPressModeKey == "fabPressMode" && FabPressMode(rawValue: "nope") == nil)
-        assert([Int.min, 0, 1, 3, 5, 6, Int.max].map(clampFabLongPressLevel) == [1, 1, 1, 3, 5, 5, 5])
-        assert((0...6).map(fabLongPressSeconds(forLevel:)) == [0.10, 0.10, 0.15, 0.20, 0.25, 0.30, 0.30])
-        let longPressNs: [UInt64] = [100_000_000, 150_000_000, 200_000_000, 250_000_000, 300_000_000]
-        assert((1...5).map(fabLongPressDelayNanoseconds(forLevel:)) == longPressNs)
+        assert([Int.min, 0, 1, 5, 9, 10, Int.max].map(clampFabLongPressLevel) == [1, 1, 1, 5, 9, 9, 9])
+        assert((0...10).map(fabLongPressSeconds(forLevel:)) == [0.06, 0.06, 0.09, 0.12, 0.15, 0.18, 0.21, 0.24, 0.27, 0.30, 0.30])
+        let longPressNs: [UInt64] = [60_000_000, 90_000_000, 120_000_000, 150_000_000, 180_000_000, 210_000_000, 240_000_000, 270_000_000, 300_000_000]
+        assert((1...9).map(fabLongPressDelayNanoseconds(forLevel:)) == longPressNs)
         assert(fabLongPressDelayNanoseconds == longPressNs[defaultFabLongPressLevel - 1])
         assert(zip(longPressNs, longPressNs.dropFirst()).allSatisfy { $0 < $1 })  // 오른쪽으로 갈수록 길게
+        assert(longPressNs.first! < 100_000_000 && longPressNs.last! == 300_000_000)  // 이전 최소(0.10초)보다 짧고 최대는 그대로
         for delay in longPressNs {
             for mode in FabPressMode.allCases {
                 for disp in [0.0, 7.9] {

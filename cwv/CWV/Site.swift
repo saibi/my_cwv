@@ -418,12 +418,13 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
-/// 제자리에서 이 시간 이상 누르면 길게 누르기 (FBT-Q4, FBP-Q1: 5단계, 기본 3단계 = 0.20초).
-let fabLongPressLevelKey = "fabLongPressLevel"
-let defaultFabLongPressLevel = 3
-let fabLongPressLevelSeconds = [0.10, 0.15, 0.20, 0.25, 0.30]
+/// 제자리에서 이 시간 이상 누르면 길게 누르기 (FBT-Q4, LPD-Q1: 9단계, 기본 5단계 = 0.18초).
+/// 5단계 시절의 키 "fabLongPressLevel"은 단계의 뜻이 달라 읽지 않는다 (LPD-Q2).
+let fabLongPressLevelKey = "fabLongPressLevel9"
+let defaultFabLongPressLevel = 5
+let fabLongPressLevelSeconds = [0.06, 0.09, 0.12, 0.15, 0.18, 0.21, 0.24, 0.27, 0.30]
 
-/// 저장된 길게 누름 시간 단계를 1...5로 자른다.
+/// 저장된 길게 누름 시간 단계를 1...9로 자른다.
 func clampFabLongPressLevel(_ level: Int) -> Int { min(max(level, 1), fabLongPressLevelSeconds.count) }
 
 func fabLongPressSeconds(forLevel level: Int) -> Double { fabLongPressLevelSeconds[clampFabLongPressLevel(level) - 1] }
