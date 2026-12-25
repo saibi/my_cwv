@@ -459,6 +459,29 @@ struct TestSite {
         assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 100_000_000) == .drag)
         // 8pt 이상 끌었다가 원점에 놓으면 목록과 메뉴를 건너뛰고 조이스틱 동작도 없다.
         assert(fabRelease(maxDisplacement: 8, heldForNanoseconds: 1_000_000_000) == .drag && fa(0, 0) == .none)
+        // FBP: 길게 누름 시간 5단계 (0.10 ~ 0.30초, 기본 3단계 = 0.20초) 및 누름 동작 프리셋
+        assert(fabLongPressLevelKey == "fabLongPressLevel" && defaultFabLongPressLevel == 3)
+        assert(fabPressModeKey == "fabPressMode" && FabPressMode(rawValue: "nope") == nil)
+        assert([Int.min, 0, 1, 3, 5, 6, Int.max].map(clampFabLongPressLevel) == [1, 1, 1, 3, 5, 5, 5])
+        assert((0...6).map(fabLongPressSeconds(forLevel:)) == [0.10, 0.10, 0.15, 0.20, 0.25, 0.30, 0.30])
+        let longPressNs: [UInt64] = [100_000_000, 150_000_000, 200_000_000, 250_000_000, 300_000_000]
+        assert((1...5).map(fabLongPressDelayNanoseconds(forLevel:)) == longPressNs)
+        assert(fabLongPressDelayNanoseconds == longPressNs[defaultFabLongPressLevel - 1])
+        assert(zip(longPressNs, longPressNs.dropFirst()).allSatisfy { $0 < $1 })  // 오른쪽으로 갈수록 길게
+        for delay in longPressNs {
+            for mode in FabPressMode.allCases {
+                for disp in [0.0, 7.9] {
+                    assert(fabRelease(maxDisplacement: disp, heldForNanoseconds: delay - 1, delayNanoseconds: delay, mode: mode) == mode.tapRelease)
+                    assert(fabRelease(maxDisplacement: disp, heldForNanoseconds: delay, delayNanoseconds: delay, mode: mode) == mode.longPressRelease)
+                }
+                assert(fabRelease(maxDisplacement: 8.0, heldForNanoseconds: delay - 1, delayNanoseconds: delay, mode: mode) == .drag)
+                assert(fabRelease(maxDisplacement: 8.0, heldForNanoseconds: delay, delayNanoseconds: delay, mode: mode) == .drag)
+            }
+            // FBP-R1: 시간 도달 전후에 처음 8pt를 넘는 경우의 선행 판정
+            assert(!fabShouldTriggerLongPress(previousMaxDisplacement: 7.9, elapsedNanoseconds: delay - 1, delayNanoseconds: delay))
+            assert(fabShouldTriggerLongPress(previousMaxDisplacement: 7.9, elapsedNanoseconds: delay, delayNanoseconds: delay))
+            assert(!fabShouldTriggerLongPress(previousMaxDisplacement: 8.0, elapsedNanoseconds: delay, delayNanoseconds: delay))
+        }
         // FBT: 조이스틱 감도 5단계 (cm와 pt 값은 계획 FBT-Q1)
         assert(joystickLevelKey == "joystickLevel" && defaultJoystickLevel == 3)
         assert([Int.min, 0, 1, 3, 5, 6, Int.max].map(clampJoystickLevel) == [1, 1, 1, 3, 5, 5, 5])

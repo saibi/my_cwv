@@ -418,15 +418,46 @@ enum FabAction: Equatable { case none, back, forward, zoomIn, zoomOut, move }
 let fabTapSlop = 8.0
 func fabIsTap(maxDisplacement: Double) -> Bool { maxDisplacement < fabTapSlop }
 
-/// 제자리에서 이 시간 이상 누르면 길게 누르기 (FBT-Q4).
-let fabLongPressDelayNanoseconds: UInt64 = 200_000_000
+/// 제자리에서 이 시간 이상 누르면 길게 누르기 (FBT-Q4, FBP-Q1: 5단계, 기본 3단계 = 0.20초).
+let fabLongPressLevelKey = "fabLongPressLevel"
+let defaultFabLongPressLevel = 3
+let fabLongPressLevelSeconds = [0.10, 0.15, 0.20, 0.25, 0.30]
+
+/// 저장된 길게 누름 시간 단계를 1...5로 자른다.
+func clampFabLongPressLevel(_ level: Int) -> Int { min(max(level, 1), fabLongPressLevelSeconds.count) }
+
+func fabLongPressSeconds(forLevel level: Int) -> Double { fabLongPressLevelSeconds[clampFabLongPressLevel(level) - 1] }
+
+func fabLongPressDelayNanoseconds(forLevel level: Int) -> UInt64 {
+    UInt64((fabLongPressSeconds(forLevel: level) * 1_000_000_000).rounded())
+}
+
+let fabLongPressDelayNanoseconds: UInt64 = fabLongPressDelayNanoseconds(forLevel: defaultFabLongPressLevel)
 
 enum FabRelease { case list, menu, drag }
 
-/// 탭 = 메뉴, 길게 누르기 = 목록 (FBT).
-func fabRelease(maxDisplacement: Double, heldForNanoseconds: UInt64) -> FabRelease {
+/// 플로팅 버튼의 한 번 누름 / 길게 누름 동작 방식 (FBP-Q2). 기기별 UserDefaults에 저장.
+let fabPressModeKey = "fabPressMode"
+enum FabPressMode: String, CaseIterable {
+    case menuOnTap  // 기본: 한 번 누름 = 메뉴, 길게 누름 = 목록
+    case listOnTap  // 교체: 한 번 누름 = 목록, 길게 누름 = 메뉴
+
+    var tapRelease: FabRelease { self == .menuOnTap ? .menu : .list }
+    var longPressRelease: FabRelease { self == .menuOnTap ? .list : .menu }
+}
+
+/// 직전 이벤트까지 제자리(8pt 미만)를 유지한 채 길게 누름 시간이 먼저 도달했는지 판정한다 (FBP-R1).
+func fabShouldTriggerLongPress(previousMaxDisplacement: Double, elapsedNanoseconds: UInt64,
+                               delayNanoseconds: UInt64 = fabLongPressDelayNanoseconds) -> Bool {
+    fabIsTap(maxDisplacement: previousMaxDisplacement) && elapsedNanoseconds >= delayNanoseconds
+}
+
+/// 탭/길게 누르기 판정 (FBT, FBP).
+func fabRelease(maxDisplacement: Double, heldForNanoseconds: UInt64,
+                delayNanoseconds: UInt64 = fabLongPressDelayNanoseconds,
+                mode: FabPressMode = .menuOnTap) -> FabRelease {
     guard fabIsTap(maxDisplacement: maxDisplacement) else { return .drag }
-    return heldForNanoseconds >= fabLongPressDelayNanoseconds ? .list : .menu
+    return heldForNanoseconds >= delayNanoseconds ? mode.longPressRelease : mode.tapRelease
 }
 
 // MARK: - 조이스틱 감도 (SNS, FBT)

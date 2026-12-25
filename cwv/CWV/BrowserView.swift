@@ -24,6 +24,8 @@ struct BrowserView: View {
 
     @AppStorage("fabCorner") private var corner = FabCorner.bottomTrailing
     @AppStorage(joystickLevelKey) private var joystickLevel = defaultJoystickLevel  // 설정의 조이스틱 감도 단계 (기기별, SNS/FBT)
+    @AppStorage(fabLongPressLevelKey) private var longPressLevel = defaultFabLongPressLevel  // 설정의 길게 누름 시간 단계 (기기별, FBP)
+    @AppStorage(fabPressModeKey) private var pressMode = FabPressMode.menuOnTap  // 설정의 한 번/길게 누름 동작 방식 (기기별, FBP)
     // 끄는 중의 이동량. @GestureState라 정상 종료뿐 아니라 시스템이 제스처를 취소해도 자동으로 0으로 돌아온다 (JOY-R2).
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drag = CGSize.zero
     @GestureState private var active = false  // 터치 중 (끝나거나 취소되면 false)
@@ -37,6 +39,8 @@ struct BrowserView: View {
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     /// 조이스틱 최소 이동(기본 약 0.45cm)과 모서리 이동 기준(그 5배). 설정의 감도가 바뀌면 바로 반영된다.
     private var joystick: Double { joystickDistance(isPad: isPad, level: joystickLevel) }
+    /// 길게 누름 인식 시간(기본 3단계 0.20초). 설정이 바뀌면 바로 반영된다.
+    private var longPressDelay: UInt64 { fabLongPressDelayNanoseconds(forLevel: longPressLevel) }
     /// 버튼은 화면 끝에서 조이스틱 거리 이상 안쪽에 둔다 (버튼 안 어디를 잡아도 끝쪽 방향으로 끌 거리가 남도록). 끝에 붙이면 뒤로/앞으로/글자 작게 중 일부가 안 된다 (JOY-R1, SNS-R1).
     private var margin: CGFloat { CGFloat(fabMargin(joystick: joystick)) }
 
@@ -87,14 +91,22 @@ struct BrowserView: View {
                 guard active, press?.start == newPress.start,
                       let distance = press?.maxDisplacement, fabIsTap(maxDisplacement: distance) else { return }
                 press?.triggeredLongPress = true  // 뒤이은 이동과 손 떼기는 무시한다
-                longPressToList()
+                performPress(pressMode.longPressRelease, haptic: true)
             }
             longPressWork = work
-            let deadline = DispatchTime(uptimeNanoseconds: newPress.start + fabLongPressDelayNanoseconds)
+            let deadline = DispatchTime(uptimeNanoseconds: newPress.start + longPressDelay)
             DispatchQueue.main.asyncAfter(deadline: deadline, execute: work)
         }
-        guard press?.triggeredLongPress == false, let distance = press?.maxDisplacement else { return }
-        let maximum = max(distance, hypot(translation.width, translation.height))
+        guard press?.triggeredLongPress == false, let current = press else { return }
+        let elapsed = DispatchTime.now().uptimeNanoseconds - current.start
+        // 타이머 실행이 늦어져 이동 이벤트가 먼저 들어와도, 이전까지 제자리에서 시간이 먼저 도달했다면 길게 누름을 우선한다 (FBP-R1).
+        if fabShouldTriggerLongPress(previousMaxDisplacement: current.maxDisplacement, elapsedNanoseconds: elapsed, delayNanoseconds: longPressDelay) {
+            longPressWork?.cancel()
+            press?.triggeredLongPress = true
+            performPress(pressMode.longPressRelease, haptic: true)
+            return
+        }
+        let maximum = max(current.maxDisplacement, hypot(translation.width, translation.height))
         press?.maxDisplacement = maximum
         if !fabIsTap(maxDisplacement: maximum) { longPressWork?.cancel() }
     }
@@ -103,11 +115,16 @@ struct BrowserView: View {
         let completed = press
         resetPress()
         guard let completed, !completed.triggeredLongPress else { return }
-        let maximum = max(completed.maxDisplacement, hypot(translation.width, translation.height))
         let elapsed = DispatchTime.now().uptimeNanoseconds - completed.start
-        switch fabRelease(maxDisplacement: maximum, heldForNanoseconds: elapsed) {
-        case .list: longPressToList()  // 예약이 실행되기 전에 손을 뗀 경우
-        case .menu: showMenu = true
+        let delay = longPressDelay
+        if fabShouldTriggerLongPress(previousMaxDisplacement: completed.maxDisplacement, elapsedNanoseconds: elapsed, delayNanoseconds: delay) {
+            performPress(pressMode.longPressRelease, haptic: true)
+            return
+        }
+        let maximum = max(completed.maxDisplacement, hypot(translation.width, translation.height))
+        switch fabRelease(maxDisplacement: maximum, heldForNanoseconds: elapsed, delayNanoseconds: delay, mode: pressMode) {
+        case .list: performPress(.list, haptic: elapsed >= delay)
+        case .menu: performPress(.menu, haptic: elapsed >= delay)
         case .drag:
             switch effective(translation, in: size) {
             case .back: navigate(forward: false)
@@ -123,10 +140,14 @@ struct BrowserView: View {
         }
     }
 
-    /// 길게 누르기: 손을 떼기 전에 바로 목록으로 (FBT-Q4).
-    private func longPressToList() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        (onListTap ?? onClose)()
+    /// 한 번 누름 또는 길게 누름 동작 실행 (FBT-Q4, FBP-Q2).
+    private func performPress(_ release: FabRelease, haptic: Bool = false) {
+        if haptic { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+        switch release {
+        case .list: (onListTap ?? onClose)()
+        case .menu: showMenu = true
+        case .drag: break
+        }
     }
 
     private func resetPress() {
@@ -246,13 +267,13 @@ struct BrowserView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("플로팅 메뉴")
+        .accessibilityLabel(pressMode == .menuOnTap ? "플로팅 메뉴" : "목록으로")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { showMenu = true }
-        .accessibilityAction(named: Text("목록으로")) { (onListTap ?? onClose)() }
+        .accessibilityAction { performPress(pressMode.tapRelease) }
+        .accessibilityAction(named: Text(pressMode == .menuOnTap ? "목록으로" : "플로팅 메뉴")) { performPress(pressMode.longPressRelease) }
     }
 
-    /// 탭하면 뜨는 메뉴.
+    /// 플로팅 버튼의 컨텍스트 메뉴.
     private var menuContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             menuItem("A+  크게") { store.setZoom(site.id, site.zoom + 0.1) }
